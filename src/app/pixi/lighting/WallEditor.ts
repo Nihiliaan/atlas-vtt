@@ -14,6 +14,7 @@ import { WallRenderer } from '../vision/WallRenderer';
 import { WallDrawingSession } from './WallDrawingSession';
 import { splitWall } from './wallEdits';
 import { chainEndingAt, wallEndNear } from './wallEnds';
+import { snapWallCorner, wallSnapGrid } from './wallGridSnap';
 import { levelObjects } from '../../levels/levelObjects';
 
 interface SegmentEvent { p1: Point; p2: Point; type: WallType; chainId: string }
@@ -126,7 +127,9 @@ export class WallEditor {
     if (!this.tool.isCurrentlyDrawing()) return;
     if (this.tool.getSettings().mode === 'point-to-point') {
       const end = alt ? null : this.wallEndNear(point);
-      this.renderer.preview.moveCursor((end ?? point).x, (end ?? point).y, end !== null);
+      // The preview shows where the corner will land: on the wall end close by, else on the grid.
+      const at = end ?? snapWallCorner(this.snapGrid, point, alt);
+      this.renderer.preview.moveCursor(at.x, at.y, end !== null);
     } else {
       this.tool.addFreeformPoint(point.x, point.y);
       this.renderer.preview.addStrokePoint(point.x, point.y);
@@ -201,9 +204,9 @@ export class WallEditor {
     return this.drawsChains && this.tool.isCurrentlyDrawing();
   }
 
-  /** The chain's next corner, on the wall end close by unless `free`. A click on its last corner adds nothing, and one that closes the chain on its first ends it. */
+  /** The chain's next corner, on the wall end close by unless `free`, else on the grid, else where the pointer is. A click on its last corner adds nothing, and one that closes the chain on its first ends it. */
   private placeCorner(point: Point, shift: boolean, free: boolean): void {
-    const at = free ? point : this.wallEndNear(point) ?? point;
+    const at = free ? point : this.wallEndNear(point) ?? snapWallCorner(this.snapGrid, point);
     const chain = this.tool.getCurrentChain();
     const same = (other: Point | undefined): boolean => !!other && other.x === at.x && other.y === at.y;
     if (same(chain[chain.length - 1])) return;
@@ -246,6 +249,11 @@ export class WallEditor {
 
   private wallEndNear(point: Point, also: readonly Point[] = []): Point | null {
     return wallEndNear(point, levelObjects(this.store.getState()).walls, this.renderer.zoom, { also });
+  }
+
+  /** The map's grid while wall corners snap to it, else null: a gridless map or one with snapping off. */
+  private get snapGrid(): ReturnType<typeof wallSnapGrid> {
+    return wallSnapGrid(this.store.getState().grid);
   }
 
   private vertexAt(point: Point): Point | null {
