@@ -41,6 +41,7 @@ vi.mock('../../src/app/pixi/lighting/createSceneLighting', () => ({
       modeLayer: lighting.modeLayer,
       isEnabled: () => deps.store.getState().lighting.enabled,
       currentSight: () => lighting.sight as Sight,
+      currentSoloSight: () => null,
       sightIsCurrent: () => lighting.sightIsCurrent,
       lightReaches: () => [],
       ambientLight: () => ({ ambient: 1 }),
@@ -439,17 +440,21 @@ describe('the lighting tool while its editor is hidden', () => {
     wired.pointerMove(120, 140, {} as FederatedPointerEvent);
     store.getState().setGMView(false);
     wired.pointerMove(400, 400, {} as FederatedPointerEvent);
-    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 120, y: 140 });
+    // The joint's last seen position is the one it keeps, on the grid like any drag of it.
+    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 140, y: 140 });
     getHistoryStore(store).getState().undo();
     expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 100, y: 100 });
   });
 
   it('keeps the walls of a chain being drawn and ends the chain', () => {
-    const { store, click } = setup();
+    const { store, wired, click } = setup();
     store.getState().setActiveTool('wall');
     store.getState().setLightingTool({ mode: 'draw' });
+    // A chain starts where its first press is released, as a click on the floor does.
     click(100, 100, { shift: true });
+    wired.pointerUp();
     click(300, 100, { shift: true });
+    wired.pointerUp();
     expect(Object.keys(store.getState().objects.walls)).toHaveLength(1);
     pressPeek('keydown');
     pressPeek('keyup');
@@ -481,13 +486,15 @@ describe('the lighting tool while its editor is hidden', () => {
   });
 
   it('works again in GM view', () => {
-    const { store, click } = setup();
+    const { store, wired, click } = setup();
     store.getState().setActiveTool('wall');
     store.getState().setLightingTool({ mode: 'draw' });
     store.getState().setGMView(false);
     store.getState().setGMView(true);
     click(100, 100);
+    wired.pointerUp();
     click(300, 100);
+    wired.pointerUp();
     expect(Object.keys(store.getState().objects.walls)).toHaveLength(1);
   });
 });

@@ -51,11 +51,11 @@ function setup(): { editor: WallEditor; store: ViewAtlasStore; wall: string; bus
 }
 
 describe('WallEditor', () => {
-  it('drags a wall handle while its layer shows', () => {
+  it('drags a wall handle while its layer shows, the end landing on the grid', () => {
     const { editor, store, wall } = setup();
     expect(editor.pointerDown({ x: 100, y: 100 }, false, false)).toBe(true);
     editor.pointerMove({ x: 140, y: 160 });
-    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 140, y: 160 });
+    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 140, y: 140 });
   });
 
   // Whoever hides the layer ends what was under way (`afterVisibilityChange`); the editor itself
@@ -95,9 +95,9 @@ function click(editor: WallEditor, point: { x: number; y: number }, alt = false)
   editor.pointerUp();
 }
 
-function drag(editor: WallEditor, from: { x: number; y: number }, to: { x: number; y: number }): void {
+function drag(editor: WallEditor, from: { x: number; y: number }, to: { x: number; y: number }, alt = false): void {
   editor.pointerDown(from, false, false);
-  editor.pointerMove(to);
+  editor.pointerMove(to, alt);
   editor.pointerUp();
 }
 
@@ -146,8 +146,9 @@ describe('WallEditor joining walls', () => {
     drag(editor, { x: 300, y: 100 }, { x: 494, y: 305 });
     expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 500, y: 300 });
     drag(editor, { x: 500, y: 300 }, { x: 520, y: 330 });
-    expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 520, y: 330 });
-    expect(store.getState().objects.walls[other]?.p1).toEqual({ x: 520, y: 330 });
+    // Away from ends the joint lands on the grid (70px cells), both walls moving as one.
+    expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 490, y: 350 });
+    expect(store.getState().objects.walls[other]?.p1).toEqual({ x: 490, y: 350 });
     // Never onto its own wall's far end.
     drag(editor, { x: 600, y: 300 }, { x: 523, y: 333 });
     expect(store.getState().objects.walls[other]?.p2).toEqual({ x: 523, y: 333 });
@@ -210,8 +211,9 @@ describe('the wall menu', () => {
       [{ x: 160, y: 100 }, { x: 300, y: 100 }],
     ]));
     expect(sides).toHaveLength(2);
+    // The dragged joint lands on the grid (70px cells) where no wall end is close.
     drag(editor, { x: 160, y: 100 }, { x: 170, y: 140 });
-    expect(Object.values(store.getState().objects.walls).flatMap((side) => [side.p1, side.p2])).toEqual(expect.arrayContaining([{ x: 170, y: 140 }, { x: 170, y: 140 }]));
+    expect(Object.values(store.getState().objects.walls).flatMap((side) => [side.p1, side.p2])).toEqual(expect.arrayContaining([{ x: 140, y: 140 }, { x: 140, y: 140 }]));
     store.temporal.getState().undo();
     store.temporal.getState().undo();
     expect(Object.values(store.getState().objects.walls).map((side) => [side.p1, side.p2])).toEqual([[{ x: 100, y: 100 }, { x: 300, y: 100 }]]);
@@ -310,5 +312,53 @@ describe('the wall marquee', () => {
     const walls = Object.values(store.getState().objects.walls);
     expect(walls).toHaveLength(2);
     expect(walls.find((side) => side.id !== wall)).toMatchObject({ p1: { x: 490, y: 490 }, p2: { x: 560, y: 350 } });
+  });
+});
+
+describe('dragging walls by their lines', () => {
+  it('moves a wall by its line on the crossings of its first end\'s class, one undo step', () => {
+    const { editor, store, wall } = setup();
+    drag(editor, { x: 160, y: 102 }, { x: 240, y: 140 });
+    // The anchor (100,100) rides to (210,140); the whole wall follows at (110,40).
+    expect(store.getState().objects.walls[wall]).toMatchObject({ p1: { x: 210, y: 140 }, p2: { x: 410, y: 140 } });
+    store.temporal.getState().undo();
+    expect(store.getState().objects.walls[wall]).toMatchObject({ p1: { x: 100, y: 100 }, p2: { x: 300, y: 100 } });
+  });
+
+  it('keeps an aligned wall on the crossings, and frees it with Alt', () => {
+    const { editor, store, wall } = setup();
+    store.getState().deleteWall(wall);
+    const aligned = store.getState().addWall({ type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 280, y: 0 }, closed: true });
+    drag(editor, { x: 140, y: 3 }, { x: 210, y: 70 });
+    expect(store.getState().objects.walls[aligned]).toMatchObject({ p1: { x: 70, y: 70 }, p2: { x: 350, y: 70 } });
+    drag(editor, { x: 210, y: 73 }, { x: 280, y: 90 }, true);
+    expect(store.getState().objects.walls[aligned]).toMatchObject({ p1: { x: 140, y: 87 }, p2: { x: 420, y: 87 } });
+  });
+
+  it('drags a whole selection as one, undone as one', () => {
+    const { editor, store, wall } = setup();
+    store.getState().deleteWall(wall);
+    const top = store.getState().addWall({ type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 280, y: 0 }, closed: true });
+    const bottom = store.getState().addWall({ type: 'solid', p1: { x: 0, y: 280 }, p2: { x: 280, y: 280 }, closed: true });
+    editor.walls.selectWallChain(top, false);
+    editor.walls.selectWallChain(bottom, true);
+    drag(editor, { x: 140, y: 3 }, { x: 210, y: 70 });
+    expect(store.getState().objects.walls[top]).toMatchObject({ p1: { x: 70, y: 70 }, p2: { x: 350, y: 70 } });
+    expect(store.getState().objects.walls[bottom]).toMatchObject({ p1: { x: 70, y: 350 }, p2: { x: 350, y: 350 } });
+    store.temporal.getState().undo();
+    expect(store.getState().objects.walls[top]).toMatchObject({ p1: { x: 0, y: 0 }, p2: { x: 280, y: 0 } });
+    expect(store.getState().objects.walls[bottom]).toMatchObject({ p1: { x: 0, y: 280 }, p2: { x: 280, y: 280 } });
+  });
+
+  it('opens or closes a door clicked in place on its line, and moves it when the press drags', () => {
+    const { editor, store } = setup();
+    const door = store.getState().addWall({ type: 'door', p1: { x: 0, y: 350 }, p2: { x: 280, y: 350 }, closed: true });
+    click(editor, { x: 140, y: 352 });
+    expect(store.getState().objects.walls[door]?.closed).toBe(false);
+    drag(editor, { x: 140, y: 352 }, { x: 210, y: 420 });
+    const moved = store.getState().objects.walls[door]!;
+    // The drag toggled nothing; the door is where the crossings put it.
+    expect(moved.closed).toBe(false);
+    expect(moved).toMatchObject({ p1: { x: 70, y: 420 }, p2: { x: 350, y: 420 } });
   });
 });

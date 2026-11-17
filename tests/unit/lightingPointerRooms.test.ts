@@ -82,7 +82,8 @@ describe('the walls in the lighting tool\'s rooms mode', () => {
     expect(down(100, 100)).toBe(true);
     move(140, 160);
     up();
-    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 140, y: 160 });
+    // The dragged joint lands on the grid (70px cells) where no wall end is close.
+    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 140, y: 140 });
     expect(modes.pointerDown).not.toHaveBeenCalled();
     expect(modes.pointerMove).not.toHaveBeenCalled();
     down(200, 300);

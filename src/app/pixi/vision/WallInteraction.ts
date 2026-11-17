@@ -4,9 +4,10 @@ import { beginHistoryTransaction, endHistoryTransaction, runHistoryTransaction }
 import type { WallRenderer } from './WallRenderer';
 import type { Point } from '../../types/visionTypes';
 import type { WallSegment, WallType } from '../../types/wallTypes';
-import { connectedChain, endsAt, snapToWallEnd, type WallEnd } from '../lighting/wallEnds';
+import { connectedChain, endsAt, wallEndNear, type WallEnd } from '../lighting/wallEnds';
 import { withoutIdentity, type WallEdit } from '../lighting/wallJoints';
 import { snapWallCorner, wallSnapGrid } from '../lighting/wallGridSnap';
+import { wallDragSnap, type WallDragSnap } from '../lighting/wallDragSnap';
 import { copyWalls, readWallClipboard } from '../lighting/wallClipboard';
 import { levelObjects } from '../../levels/levelObjects';
 
@@ -26,10 +27,25 @@ interface JointDrag {
   plain: boolean;
 }
 
+/** Walls held by the pointer by a press on one of their lines: they translate as one. */
+interface LineDrag {
+  /** The wall the press took hold of: a door's release in place opens or closes it. */
+  wallId: string;
+  pressedAt: Point;
+  /** The walls that move, and the places they were pressed at. */
+  origins: Map<string, { p1: Point; p2: Point }>;
+  /** How the walls follow the pointer, decided once the drag sets out; null while it has not. */
+  snap: WallDragSnap | null;
+  /** The walls have followed the pointer; their history transaction is open. */
+  moved: boolean;
+  /** Pressed without adding to the selection, so a release in place is a click on the wall's line. */
+  plain: boolean;
+}
+
 /**
- * Handles wall interaction: multi-selection, joint dragging, door toggling, bulk type changes
- * and deletion. Lights join the selection through `selectLight` (their markers take the pointer
- * themselves, see `LightInteraction`).
+ * Handles wall interaction: multi-selection, dragging a joint or a wall's line or a whole
+ * selection, door toggling, bulk type changes and deletion. Lights join the selection through
+ * `selectLight` (their markers take the pointer themselves, see `LightInteraction`).
  *
  * Multi-select: Ctrl/Cmd+click toggles a wall chain in/out of the selection.
  * Plain click replaces the selection with the clicked chain.
@@ -38,6 +54,7 @@ export class WallInteraction {
   private store: StoreApi<ViewAtlasState>;
   private wallRenderer: WallRenderer;
   private drag: JointDrag | null = null;
+  private lineDrag: LineDrag | null = null;
   private selectedWallIds: Set<string> = new Set();
   private selectedLightIds: Set<string> = new Set();
 
@@ -60,14 +77,11 @@ export class WallInteraction {
     // 2. Check walls
     const wallId = this.wallRenderer.hitTestWalls(worldX, worldY);
     if (wallId) {
-      this.selectWallChain(wallId, addToSelection);
-      // Toggle door on plain click (not multi-select)
-      if (!addToSelection) {
-        const wall = levelObjects(this.store.getState()).walls[wallId];
-        if (wall && (wall.type === 'door' || wall.type === 'secret-door')) {
-          this.store.getState().toggleDoor(wallId);
-        }
-      }
+      // A press on a wall not held yet takes its chain; one on a held wall keeps the whole selection, which then moves as one.
+      if (addToSelection) this.selectWallChain(wallId, true);
+      else if (!this.selectedWallIds.has(wallId)) this.selectWallChain(wallId, false);
+      // The press takes hold of the wall's line — its selection moves as one; a door released in place opens or closes.
+      this.holdWalls(wallId, { x: worldX, y: worldY }, !addToSelection);
       return true;
     }
 
@@ -76,28 +90,59 @@ export class WallInteraction {
     return false;
   }
 
-  /** A held joint follows the pointer once it has left the click's reach, landing on a wall end close by unless `free` (Alt). */
+  /** A held joint follows the pointer once it has left the click's reach, landing on a wall end close by, else on the grid's crossing, unless `free` (Alt). */
   handlePointerMove(worldX: number, worldY: number, free: boolean = false): void {
     const drag = this.drag;
-    if (!drag) return;
-    const zoom = this.wallRenderer.zoom;
-    if (!drag.moved && Math.hypot(worldX - drag.pressedAt.x, worldY - drag.pressedAt.y) < DRAG_THRESHOLD / zoom) return;
-    if (!drag.moved) {
-      // Live drag writes hit the store on every move; the transaction folds them into one undo step.
-      drag.moved = true;
-      beginHistoryTransaction(this.store);
+    if (drag) {
+      const zoom = this.wallRenderer.zoom;
+      if (!drag.moved && Math.hypot(worldX - drag.pressedAt.x, worldY - drag.pressedAt.y) < DRAG_THRESHOLD / zoom) return;
+      if (!drag.moved) {
+        // Live drag writes hit the store on every move; the transaction folds them into one undo step.
+        drag.moved = true;
+        beginHistoryTransaction(this.store);
+      }
+      const state = this.store.getState();
+      const point = { x: worldX, y: worldY };
+      let to = point;
+      if (!free) {
+        const snapped = wallEndNear(point, levelObjects(state).walls, zoom, { skip: new Set(drag.ends.map((end) => end.wallId)), avoid: drag.farEnds })
+          ?? snapWallCorner(wallSnapGrid(state.grid), point);
+        // Nor does the grid put the end on the far end of a wall that moves with it, which would shrink that wall to a point.
+        to = drag.farEnds.some((far) => far.x === snapped.x && far.y === snapped.y) ? point : snapped;
+      }
+      for (const end of drag.ends) state.updateWall(end.wallId, { [end.end]: to });
+      return;
     }
+    const line = this.lineDrag;
+    if (!line) return;
+    const zoom = this.wallRenderer.zoom;
+    if (!line.moved && Math.hypot(worldX - line.pressedAt.x, worldY - line.pressedAt.y) < DRAG_THRESHOLD / zoom) return;
+    if (line.origins.size === 0) return;
+    if (!line.moved) {
+      line.moved = true;
+      beginHistoryTransaction(this.store);
+      // Decided once, from where the walls are: the majority class of their ends rides the grid's crossings, or the drag runs free.
+      line.snap = free ? null : wallDragSnap([...line.origins.values()].flatMap(({ p1, p2 }) => [p1, p2]), wallSnapGrid(this.store.getState().grid));
+    }
+    const pointer = { x: worldX, y: worldY };
+    const shift = line.snap ? line.snap.delta(line.pressedAt, pointer) : { x: pointer.x - line.pressedAt.x, y: pointer.y - line.pressedAt.y };
     const state = this.store.getState();
-    const point = { x: worldX, y: worldY };
-    // Never onto the far end of a wall that moves with it, which would shrink that wall to a point.
-    const to = free ? point : snapToWallEnd(point, levelObjects(state).walls, zoom, { skip: new Set(drag.ends.map((end) => end.wallId)), avoid: drag.farEnds });
-    for (const end of drag.ends) state.updateWall(end.wallId, { [end.end]: to });
+    for (const [id, origin] of line.origins) {
+      state.updateWall(id, { p1: { x: origin.p1.x + shift.x, y: origin.p1.y + shift.y }, p2: { x: origin.p2.x + shift.x, y: origin.p2.y + shift.y } });
+    }
   }
 
   /** Ends a drag. Returns the joint when it was clicked, pressed and released in place without adding to the selection. */
   handlePointerUp(): Point | null {
     const drag = this.drag;
     this.endDrag();
+    const line = this.lineDrag;
+    this.endLineDrag();
+    if (line && !line.moved && line.plain) {
+      // A wall's line pressed and released in place is a click on it: a door opens or closes.
+      const wall = levelObjects(this.store.getState()).walls[line.wallId];
+      if (wall && (wall.type === 'door' || wall.type === 'secret-door')) this.store.getState().toggleDoor(line.wallId);
+    }
     return drag && !drag.moved && drag.plain ? drag.joint : null;
   }
 
@@ -105,6 +150,12 @@ export class WallInteraction {
     const drag = this.drag;
     this.drag = null;
     if (drag?.moved) endHistoryTransaction(this.store);
+  }
+
+  private endLineDrag(): void {
+    const line = this.lineDrag;
+    this.lineDrag = null;
+    if (line?.moved) endHistoryTransaction(this.store);
   }
 
   // ─── Bulk Operations ─────────────────────────────────────────────────
@@ -206,9 +257,9 @@ export class WallInteraction {
     return this.selectedWallIds.size > 0 || this.selectedLightIds.size > 0;
   }
 
-  /** A joint is held by the pointer, moved or not yet. */
+  /** A joint is held by the pointer, moved or not yet; so are the walls a press on a line took hold of. */
   isDragging(): boolean {
-    return this.drag !== null;
+    return this.drag !== null || this.lineDrag !== null;
   }
 
   // ─── Selection Logic ─────────────────────────────────────────────────
@@ -309,13 +360,29 @@ export class WallInteraction {
     const wall = walls[wallId];
     if (!wall) return;
     this.endDrag();
+    this.endLineDrag();
     const joint = { ...wall[vertex] };
     const ends = endsAt(joint, walls);
     const farEnds = ends.flatMap((end) => walls[end.wallId]?.[end.end === 'p1' ? 'p2' : 'p1'] ?? []);
     this.drag = { joint, pressedAt, ends, farEnds, moved: false, plain };
   }
 
+  /** Takes hold of the walls a press on one of their lines moves: the selection it is in, else the chain it belongs to. */
+  private holdWalls(wallId: string, pressedAt: Point, plain: boolean): void {
+    const walls = levelObjects(this.store.getState()).walls;
+    if (!walls[wallId]) return;
+    this.endDrag();
+    this.endLineDrag();
+    const origins = new Map<string, { p1: Point; p2: Point }>();
+    for (const id of this.selectedWallIds) {
+      const moving = walls[id];
+      if (moving) origins.set(id, { p1: { ...moving.p1 }, p2: { ...moving.p2 } });
+    }
+    this.lineDrag = { wallId, pressedAt, origins, snap: null, moved: false, plain };
+  }
+
   destroy(): void {
     this.endDrag();
+    this.endLineDrag();
   }
 }
