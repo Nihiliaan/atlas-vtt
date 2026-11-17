@@ -126,6 +126,8 @@ export class WallEditor {
       return true;
     }
     const start = this.vertexAt(point) ?? point;
+    // A stroke on the floor lets go of the selection it starts beside, as a plain press there always did.
+    if (!ctrl && !shift) this.walls.clearSelection();
     this.tool.startFreeform(start.x, start.y);
     this.renderer.preview.startStroke(start.x, start.y);
     return true;
@@ -257,10 +259,16 @@ export class WallEditor {
     this.renderer.setMarquee(marquee.box);
   }
 
-  /** A marquee's release: the walls its box touches take the selection, and a click instead starts a chain where it was pressed. */
+  /** A marquee's release: the walls its box touches take the selection; a click on the floor lets go of a selection there is, and starts a chain where there is none. */
   private finishMarquee(marquee: Marquee): void {
     this.renderer.setMarquee(null);
     if (!marquee.box) {
+      // Ctrl's press adds to a marquee and clears nothing: a click of it on the floor does neither.
+      if (marquee.addTo) return;
+      if (this.walls.hasSelection()) {
+        this.walls.clearSelection();
+        return;
+      }
       const at = this.cornerAt(marquee.pressAt, marquee.free);
       this.tool.addVertex(at.x, at.y, marquee.shift);
       return;

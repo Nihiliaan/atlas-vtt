@@ -296,4 +296,19 @@ describe('the wall marquee', () => {
     expect(walls).toHaveLength(2);
     expect(walls.find((side) => side.p1.y === 420)).toMatchObject({ p1: { x: 490, y: 420 } });
   });
+
+  it('lets a click on the floor let go of the selection, and starts a wall only where none is held', () => {
+    const { editor, store, wall } = setup();
+    editor.walls.selectWallChain(wall, false);
+    click(editor, { x: 500, y: 500 });
+    expect(editor.walls.getSelectedWallIds()).toEqual([]);
+    // The click that let go started nothing.
+    expect(Object.values(store.getState().objects.walls)).toHaveLength(1);
+    // Nothing held now: the same click starts a wall.
+    click(editor, { x: 500, y: 500 });
+    click(editor, { x: 560, y: 350 });
+    const walls = Object.values(store.getState().objects.walls);
+    expect(walls).toHaveLength(2);
+    expect(walls.find((side) => side.id !== wall)).toMatchObject({ p1: { x: 490, y: 490 }, p2: { x: 560, y: 350 } });
+  });
 });

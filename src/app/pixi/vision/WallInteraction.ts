@@ -71,10 +71,8 @@ export class WallInteraction {
       return true;
     }
 
-    // Clicked on nothing — clear unless adding to selection
-    if (!addToSelection) {
-      this.clearSelection();
-    }
+    // Clicked on nothing: the press clears nothing here — whoever releases it in place decides,
+    // for a plain click on the floor lets go of a selection there is, or starts a wall where there is none.
     return false;
   }
 
