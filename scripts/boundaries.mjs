@@ -2,6 +2,7 @@
 export const BOUNDARIES = {
   shared: {
     "include": [
+      "src/shared/**/*.ts",
       "src/app/types/**/*.ts",
       "src/app/types/**/*.tsx",
       "src/app/lighting/**/*.ts",

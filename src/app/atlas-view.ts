@@ -216,6 +216,11 @@ export class AtlasView extends FileView {
     return this.store;
   }
 
+  /** True once Obsidian has closed the view (until it is opened again). */
+  public get isClosed(): boolean {
+    return this.isViewClosing;
+  }
+
   getTabMetaStore(): TabMetaStore {
     return this.tabMetaStore;
   }

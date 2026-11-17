@@ -4,6 +4,9 @@ const initialize = vi.hoisted(() => vi.fn<() => Promise<void>>());
 vi.mock('../../src/app/services/AssetService', () => ({
   AssetService: { getInstance: (): { initialize: () => Promise<void> } => ({ initialize }) },
 }));
+vi.mock('../../src/api/atlasViewHooks', () => ({
+  ATLAS_VIEW_HOOKS: { viewType: 'atlas-vtt', isMapView: (): boolean => false, activeView: (): null => null },
+}));
 
 import type AtlasVTTPlugin from '../../main';
 import { ExtensionApiPublisher } from '../../src/api/ExtensionApiPublisher';
@@ -11,7 +14,14 @@ import { fakeApp, fakePlugin } from './apiFakes';
 
 function atlas(): { plugin: AtlasVTTPlugin; triggered: ReturnType<typeof fakeApp>['triggered'] } {
   const { app, triggered } = fakeApp();
-  return { plugin: { app, api: undefined } as unknown as AtlasVTTPlugin, triggered };
+  const settingsService = {
+    onChange: (): (() => void) => () => undefined,
+    getLaserPointerSettings: () => ({ color: '#ff0059', size: 16 }),
+    getDiceLook: () => ({ colour: 'card', font: 'default' }),
+    getDiceDisplay: () => 'full',
+    getLocalPlayerViewSettings: () => ({ showTokenNameplates: false, showWidgets: false, showInitiative: false }),
+  };
+  return { plugin: { app, api: undefined, settingsService } as unknown as AtlasVTTPlugin, triggered };
 }
 
 describe('ExtensionApiPublisher', () => {
@@ -66,5 +76,17 @@ describe('ExtensionApiPublisher', () => {
     await new ExtensionApiPublisher(plugin).start();
     expect(plugin.api).toBeDefined();
     expect(triggered).toEqual([{ name: 'atlas-vtt:api-ready', data: [plugin.api] }]);
+  });
+
+  it('the published API has the landed capabilities and their namespaces', async () => {
+    initialize.mockResolvedValue(undefined);
+    const { plugin } = atlas();
+    await new ExtensionApiPublisher(plugin).start();
+    expect(plugin.api?.has('views')).toBe(true);
+    expect(plugin.api?.has('rules')).toBe(true);
+    expect(plugin.api?.has('settings')).toBe(true);
+    expect(plugin.api?.has('remote-view')).toBe(false);
+    expect(typeof plugin.api?.connect(fakePlugin('ext')).views.snapshot).toBe('function');
+    expect(typeof plugin.api?.connect(fakePlugin('ext2')).rules.forMap).toBe('function');
   });
 });
