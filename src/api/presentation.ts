@@ -5,7 +5,7 @@ import { presentTab } from '../app/services/PlayerWindowPresenter';
 import { stopPresenting, presentedSceneOf, type PresentedScene } from '../app/services/presentedScene';
 import { addPresentationTarget, presentationTargetList, type PresentationTargetEntry } from '../app/services/presentationTargets';
 import type { DisposerSet } from './disposers';
-import { isLoaded } from './viewInfo';
+import { isLoaded, isRemoteView } from './viewInfo';
 import type { TrackedMapView, ViewTracker } from './viewTracker';
 import type { Disposer, ViewId } from './types/common';
 import type { PresentationApi, PresentationListener, PresentationTarget, PresentedSceneInfo } from './types/presentation';
@@ -131,7 +131,8 @@ export function presentationApi(app: App, tracker: ViewTracker, disposers: Dispo
     present: async (viewId: ViewId, tabId?: string): Promise<boolean> => {
       const tracked = tracker.view(viewId);
       const target = tabId ?? tracked?.tabMetaStore.getState().activeTabId ?? null;
-      if (!tracked || !target) return false;
+      // A remote view shows a scene fed from outside, never one of this vault's maps.
+      if (!tracked || !target || isRemoteView(tracked)) return false;
       // The real view from the workspace: only it can switch tabs (`presentTab` needs an AtlasView).
       const view = realViewOf(app, viewId);
       if (!view) return false;

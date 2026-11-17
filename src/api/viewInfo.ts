@@ -1,10 +1,16 @@
 import { loadedMapSize } from '../app/services/viewMapSize';
+import { REMOTE_VIEW_TYPE } from '../app/remote-view/remoteViewType';
 import type { ViewAtlasState, ViewAtlasStore } from '../app/storeFactory';
 import type { TrackedMapView } from './viewTracker';
 import type { SceneSnapshot, ViewInfo } from './types/views';
 
 export function isLoaded(state: Pick<ViewAtlasState, 'mapLoaded' | 'isMapLoading'>): boolean {
   return state.mapLoaded && !state.isMapLoading;
+}
+
+/** Whether `view` is a remote map view: fed from outside, read-only, never saved. */
+export function isRemoteView(view: TrackedMapView): boolean {
+  return view.getViewType() === REMOTE_VIEW_TYPE;
 }
 
 export function viewInfo(view: TrackedMapView): ViewInfo {

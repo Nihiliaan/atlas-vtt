@@ -10,6 +10,7 @@ export interface TrackedMapView {
   readonly viewId: string;
   readonly atlasStore: ViewAtlasStore;
   readonly tabMetaStore: TabMetaStore;
+  getViewType(): string;
   /** What the API needs of the view's renderer; null while it is not initialised. */
   readonly renderer: {
     getMapImage(): { worldRect: { width: number; height: number } | null | undefined } | null;
@@ -75,6 +76,12 @@ export class ViewTracker {
     if (!entry || entry.view.isClosed) return () => undefined;
     entry.closeHooks.add(callback);
     return () => { entry.closeHooks.delete(callback); };
+  }
+
+  /** Tracks `view` (a remote view the API opened) without waiting for the next layout change. */
+  adopt(view: TrackedMapView): void {
+    if (view.isClosed || this.entries.has(view.viewId)) return;
+    this.track(view);
   }
 
   private scan(): void {

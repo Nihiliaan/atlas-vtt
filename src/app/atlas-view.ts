@@ -59,7 +59,7 @@ function isViewCamera(value: unknown): value is ViewCamera {
  * 4. Ensure proper initialization and cleanup of services
  */
 export class AtlasView extends FileView {
-  private _serviceManager: ServiceManager;
+  protected _serviceManager: ServiceManager;
   private currentMapFilePath: string | null = null;
   private store: ViewAtlasStore;
   public tabMetaStore: TabMetaStore;
@@ -87,7 +87,7 @@ export class AtlasView extends FileView {
   private boundClaimLeafFocus: (() => void) | null = null;
   private boundHeaderLeafActivation: ((event: MouseEvent) => void) | null = null;
 
-  constructor(leaf: WorkspaceLeaf, plugin?: AtlasVTTPlugin, isPlayerView: boolean = false) {
+  constructor(leaf: WorkspaceLeaf, plugin?: AtlasVTTPlugin, isPlayerView: boolean = false, isRemoteView: boolean = false) {
     super(leaf);
     // Scene tabs handle deleted maps. Prevent FileView from concurrently replacing
     // or detaching this leaf while Atlas closes the deleted scene's tab.
@@ -101,7 +101,7 @@ export class AtlasView extends FileView {
 
     // Create isolated store for this view with plugin reference for collection service
     // Pass isPlayerView flag during store creation to ensure it's set from the start
-    this.store = createViewAtlasStore(this.app, this.viewId, this.plugin, isPlayerView);
+    this.store = createViewAtlasStore(this.app, this.viewId, this.plugin, isPlayerView, isRemoteView);
 
     // Create the per-view tab metadata store
     this.tabMetaStore = createTabMetaStore();

@@ -2,6 +2,7 @@ import type { Plugin } from 'obsidian';
 import type { AtlasCapability, Disposer, ViewId } from './common';
 import type { LightingApi } from './lighting';
 import type { PresentationApi } from './presentation';
+import type { RemoteViewsApi } from './remoteViews';
 import type { RulesApi } from './rules';
 import type { TokensApi } from './tokens';
 import type { AtlasSettingKey, SettingsApi, StorageApi } from './settings';
@@ -43,4 +44,6 @@ export interface AtlasExtension {
   readonly presentation: PresentationApi;
   readonly lighting: LightingApi;
   readonly tokens: TokensApi;
+  /** Set only while this Atlas has the `remote-view` capability (`api.has('remote-view')`). */
+  readonly remoteViews?: RemoteViewsApi;
 }

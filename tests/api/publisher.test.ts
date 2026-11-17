@@ -85,8 +85,9 @@ describe('ExtensionApiPublisher', () => {
     expect(plugin.api?.has('views')).toBe(true);
     expect(plugin.api?.has('rules')).toBe(true);
     expect(plugin.api?.has('settings')).toBe(true);
-    expect(plugin.api?.has('remote-view')).toBe(false);
+    expect(plugin.api?.has('remote-view')).toBe(true);
     expect(typeof plugin.api?.connect(fakePlugin('ext')).views.snapshot).toBe('function');
     expect(typeof plugin.api?.connect(fakePlugin('ext2')).rules.forMap).toBe('function');
+    expect(typeof plugin.api?.connect(fakePlugin('ext3')).remoteViews?.open).toBe('function');
   });
 });

@@ -105,6 +105,8 @@ import { DungeonWorkerClient } from './src/app/dungeons/worker/DungeonWorkerClie
 import { MosaicCanvasService } from './src/app/pixi/mosaicCanvas/MosaicCanvasService';
 import { ExtensionApiPublisher } from './src/api/ExtensionApiPublisher';
 import type { AtlasApi } from './src/api/types/api';
+import { REMOTE_VIEW_TYPE } from './src/app/remote-view/remoteViewType';
+import { RemoteMapView } from './src/app/remote-view/RemoteMapView';
 
 declare const __ATLAS_RELEASE_BUILD__: boolean;
 
@@ -348,6 +350,7 @@ export default class AtlasVTTPlugin extends Plugin {
   private registerAtlasViews(): void {
     this.registerExtensions([EXTENSION_ATLASMAP], ATLAS_VIEW_TYPE);
     this.registerView(ATLAS_VIEW_TYPE, (leaf) => new AtlasView(leaf, this));
+    this.registerView(REMOTE_VIEW_TYPE, (leaf) => new RemoteMapView(leaf, this));
     this.registerView(LOCAL_PLAYER_VIEW_TYPE, (leaf) => new LocalPlayerView(leaf));
     this.registerView(DASHBOARD_VIEW_TYPE, (leaf) => new DashboardView(leaf, this));
     this.registerView(DUNGEON_GENERATOR_VIEW_TYPE, (leaf) => new DungeonGeneratorView(leaf));

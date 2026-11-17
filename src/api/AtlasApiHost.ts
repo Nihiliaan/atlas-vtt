@@ -24,7 +24,7 @@ export class AtlasApiHost {
   private disposed = false;
 
   constructor(private readonly options: ApiHostOptions) {
-    const capabilities = new Set<string>(options.capabilities);
+    const capabilities: ReadonlySet<AtlasCapability> = new Set(options.capabilities);
     this.api = Object.freeze({
       version: API_VERSION,
       has: (capability: AtlasCapability): boolean => capabilities.has(capability),
@@ -74,7 +74,7 @@ export class AtlasApiHost {
       const link = this.link;
       plugin.register(() => link.host?.release(id, plugin));
     }
-    return this.options.build({ id, disposers, events: this.events });
+    return this.options.build({ id, disposers, events: this.events, capabilities: new Set(this.options.capabilities) });
   }
 
   /** The extension plugin unloaded: dispose its current connection, unless a newer plugin object took the id. */

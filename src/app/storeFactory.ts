@@ -1,4 +1,5 @@
 import type { ViewState, TokenInput, TokenUpdates } from './types/viewState';
+import { initialRemoteViewState, type RemoteViewState } from './remote-view/remoteViewState';
 import type { ResourceDefinition } from './resources/resourceTypes';
 import { defeatedResources, restedResources } from './resources/resourceValues';
 import { create } from "zustand";
@@ -366,10 +367,11 @@ export const DEFAULT_TOKEN_SETTINGS: Readonly<ViewAtlasState['tokenSettings']> =
   tokenRingSize: 1,
 };
 
-const createInitialState = (): Pick<ViewAtlasState, 'schema' | 'version' | 'mapPath' | 'background' | 'grid' | 'objects' | 'camera' | 'persistenceEnabled' | 'widgetSettings' | 'widgetValues' | 'dmNotePath' | 'tokenSettings' | 'initiative' | 'diceLog' | 'pinnedNotePreviews' | 'lootRoller' | 'lighting' | 'exploredMask' | 'exploredEdits' | 'partyValues' | 'turnMoves' | 'fightsStarted' | 'playerFrames' | 'sound'> => ({
+const createInitialState = (): Pick<ViewAtlasState, 'schema' | 'version' | 'mapPath' | 'background' | 'grid' | 'objects' | 'camera' | 'persistenceEnabled' | 'widgetSettings' | 'widgetValues' | 'dmNotePath' | 'tokenSettings' | 'initiative' | 'diceLog' | 'pinnedNotePreviews' | 'lootRoller' | 'lighting' | 'exploredMask' | 'exploredEdits' | 'partyValues' | 'turnMoves' | 'fightsStarted' | 'playerFrames' | 'sound'> & { remoteView: RemoteViewState | null } => ({
   lighting: { ...DEFAULT_SCENE_LIGHTING },
   playerFrames: [],
   sound: null,
+  remoteView: null,
   exploredMask: null,
   exploredEdits: 0,
   partyValues: {},
@@ -453,7 +455,7 @@ function applyTokenUpdates(token: TokenEntity | undefined, updates: TokenUpdates
 /**
  * Creates an isolated Atlas store instance for a specific view
  */
-export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTTPlugin, isPlayerView: boolean = false): ViewAtlasStore {
+export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTTPlugin, isPlayerView: boolean = false, isRemoteView: boolean = false): ViewAtlasStore {
   // Create a storage factory that will access the store once it's created
   let storeRef: Pick<StoreApi<ViewAtlasState>, 'getState'> | null = null;
 
@@ -546,7 +548,10 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
           immer<ViewAtlasState>((set, get) => ({
           // Initialize with default state
           ...createInitialState(),
-          
+
+          // The remote view's own part, fed by the extension that opened it; null in every other view.
+          remoteView: isRemoteView ? initialRemoteViewState() : null,
+
           // Player view state (set during creation)
           isPlayerView: isPlayerView,
           isGMView: true,

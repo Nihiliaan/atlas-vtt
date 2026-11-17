@@ -16,6 +16,7 @@ import type { KeptMeasure } from '../measure/measureTypes';
 import type { TurnMove } from '../measure/turnMoves';
 import type { SavedPlayerFrame } from './playerCamera';
 import type { SceneSound } from '../sound/soundTypes';
+import type { RemoteViewState } from '../remote-view/remoteViewState';
 
 /** Data read from a map view, independent of the store and persistence services. */
 export interface ViewState extends ViewUIState {
@@ -95,6 +96,11 @@ export interface ViewState extends ViewUIState {
   playerFrames: SavedPlayerFrame[];
   /** The moods this scene links to; saved with the map, never undo-tracked. */
   sound: SceneSound | null;
+  /**
+   * The remote view's own part (`src/app/remote-view/remoteViewState.ts`), fed by the extension that
+   * opened it; null in every other view, and never persisted.
+   */
+  remoteView?: RemoteViewState | null;
   /** What the players' tokens have explored, as a PNG data URL; saved with the map, never undo-tracked. */
   exploredMask: string | null;
   /** The explored memories of the levels above the first, by level id; the first level's is `exploredMask`. */

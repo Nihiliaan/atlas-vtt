@@ -1,6 +1,6 @@
 import { viewCamera, watchViewCamera } from '../app/services/presentedCamera';
 import type { DisposerSet } from './disposers';
-import { sceneSnapshot, snapshotSlice, viewInfo } from './viewInfo';
+import { isRemoteView, sceneSnapshot, snapshotSlice, viewInfo } from './viewInfo';
 import type { TrackedMapView, ViewTracker } from './viewTracker';
 import type { SceneSnapshot, ViewCamera, ViewInfo, ViewsApi } from './types/views';
 import type { Disposer, ViewId } from './types/common';
@@ -32,7 +32,8 @@ export function viewsApi(tracker: ViewTracker, disposers: DisposerSet): ViewsApi
     list: (): ViewInfo[] => tracker.views().map(viewInfo),
     active: (): ViewInfo | null => {
       const active = tracker.activeView();
-      return active ? viewInfo(active) : null;
+      // A remote view is fed from outside: it is nobody's working view (`views.active`).
+      return active && !isRemoteView(active) ? viewInfo(active) : null;
     },
     snapshot: (viewId: ViewId): SceneSnapshot | null => {
       const view = tracker.view(viewId);

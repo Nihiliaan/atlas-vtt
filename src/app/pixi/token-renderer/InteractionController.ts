@@ -51,6 +51,7 @@ import { selectionResources, type SelectionResource } from '../../resources/sele
 import { SelectionResourceEditing } from '../selectionResourceEditor';
 import { holdTokens } from '../../lighting/sightOnDrop';
 import { dropTokensOnStairs, type StairsMenuPlace } from './stairsDrop';
+import { mayDragInRemoteView, REMOTE_DRAG_CANCEL, REMOTE_TOKEN_DROPPED, remoteDropPoint } from '../../remote-view/remoteDrag';
 import type { TokenPreviewAnchor } from '../../services/NotePreviewUIManager';
 import type { ArtFloors } from '../../levels/levelSurfaces';
 import { t } from '../../i18n';
@@ -138,6 +139,7 @@ export class InteractionController implements ITokenInteractionController {
     this.eventBus = eventBus;
     this.obsApp = obsApp;
     this.isPlayerView = isPlayerView;
+    if (isPlayerView) eventBus.on(REMOTE_DRAG_CANCEL, this.cancelDrag);
   }
 
   attachInteractionHandlers(_tokenId: string, _container: Container, _token: TokenEntity): void {
@@ -178,6 +180,8 @@ export class InteractionController implements ITokenInteractionController {
     const token = mapTokens(levelObjects(this.store.getState()))[tokenId];
     if (!token) return;
     if (this.isPlayerView) {
+      // A remote view's player drags the tokens its owner lets them move, one at a time; the local player window drags none.
+      if (mayDragInRemoteView(this.store.getState(), tokenId)) this.prepareInteraction(token, e, { single: true });
       return;
     }
 
@@ -253,7 +257,9 @@ export class InteractionController implements ITokenInteractionController {
     return this.dragState.isDragging;
   }
 
-  private prepareInteraction(token: TokenEntity, e: FederatedPointerEvent): void {
+  /** `single`: the remote view drags only the pressed token: no Shift groups, no Alt copies. */
+  private prepareInteraction(token: TokenEntity, e: FederatedPointerEvent, options: { single?: boolean } = {}): void {
+    const single = options.single === true;
     // A second pointer (another finger) pressing during a drag is not a new gesture: taking it
     // would let go of the held tokens and leave the drag's history transaction open.
     if (this.dragState.isDragging && this.dragState.hasMoved) return;
@@ -262,35 +268,40 @@ export class InteractionController implements ITokenInteractionController {
     const isTokenSelected = selectedIds.includes(token.id);
 
     // Shift-click toggles membership; removing never starts a drag.
-    if (e.shiftKey && isTokenSelected) {
+    if (!single && e.shiftKey && isTokenSelected) {
       setSelection(selectedIds.filter((id) => id !== token.id));
       return;
     }
 
     this.viewport.plugins.pause('drag');
-    
+
     // Clean up any existing listeners before attaching new ones
     // This prevents accumulation if previous interaction didn't clean up properly
     this.cleanupDragListeners();
-    
+
     // A press without a hover before it (touch) asks for the grabbed token's speed here.
     this.movement?.prepare([token]);
 
     // Store the token for potential click handling
     this.dragState.clickToken = token;
     this.dragState.hasMoved = false;
-    this.dragState.copyOnDrag = e.altKey;
+    this.dragState.copyOnDrag = !single && e.altKey;
     this.dragState.selectsOnRelease = false;
-    
+
     // Determine which tokens to potentially drag
-    if (e.shiftKey) {
+    if (!single && e.shiftKey) {
       this.dragState.dragIds = [...selectedIds, token.id];
       setSelection(this.dragState.dragIds);
-    } else if (isTokenSelected && selectedIds.length > 1) {
+    } else if (!single && isTokenSelected && selectedIds.length > 1) {
       this.dragState.dragIds = [...selectedIds];
     } else {
       this.dragState.dragIds = [token.id];
       this.dragState.selectsOnRelease = !isTokenSelected;
+      // A remote view's drag is the gesture itself: the pressed token is selected at once, not on release.
+      if (single) {
+        setSelection(this.dragState.dragIds);
+        this.dragState.selectsOnRelease = false;
+      }
     }
 
     // Initialize drag state
@@ -501,18 +512,21 @@ export class InteractionController implements ITokenInteractionController {
       const tokenUpdates: Array<{id: string, x: number, y: number}> = [];
       const snapToGrid = this.store.getState().grid?.snapToGrid ?? true;
       const tokens = mapTokens(levelObjects(this.store.getState()));
-      
+      const remote = this.store.getState().remoteView !== null;
+
       for (const id of this.dragState.dragIds) {
         const initPos = this.dragState.initialPositions[id];
         if (!initPos) continue;
-        
+
         const newX = initPos.x + dx;
         const newY = initPos.y + dy;
-        
-        // Snap to grid if enabled
-        const finalPos = snapToGrid 
-          ? this.gridSystem.snapTokenCenter(newX, newY, tokens[id]?.size || 1)
-          : { x: newX, y: newY };
+
+        // A remote view reports where the drop snaps in its own grid, as the GM's drag would put it.
+        const finalPos = remote
+          ? remoteDropPoint(this.store.getState(), tokens[id], { x: newX, y: newY })
+          : snapToGrid
+            ? this.gridSystem.snapTokenCenter(newX, newY, tokens[id]?.size || 1)
+            : { x: newX, y: newY };
         
         // The token, with its resource bars and nameplate, glides from the pointer to where it snaps
         this.settleToken?.(id, finalPos.x, finalPos.y);
@@ -525,7 +539,11 @@ export class InteractionController implements ITokenInteractionController {
         const from = this.dragState.initialPositions[id];
         return from ? [{ id, from, to: { x, y } }] : [];
       }));
-      if (tokenUpdates.length > 0) stepHeld = dropTokensOnStairs(this.store, tokenUpdates, menuAt, this.artFloors?.());
+      if (remote) {
+        // The owner decides where the token stays: it goes back, and the drop is reported.
+        this.returnTokens();
+        for (const { id, x, y } of tokenUpdates) this.eventBus.emit(REMOTE_TOKEN_DROPPED, { tokenId: id, x, y });
+      } else if (tokenUpdates.length > 0) stepHeld = dropTokensOnStairs(this.store, tokenUpdates, menuAt, this.artFloors?.());
       
       // Update UI
       this.onSelectionUpdate?.();
@@ -559,6 +577,38 @@ export class InteractionController implements ITokenInteractionController {
   private reportHeld(tokenIds: string[]): void {
     holdTokens(this.store, tokenIds);
     this.onTokensHeldChange?.(tokenIds);
+  }
+
+  /** The remote view took the token's right to move away mid-drag: the token goes back and nothing is dropped. */
+  public cancelDrag = (): void => {
+    if (!this.dragState.isDragging) return;
+    const wasDrag = this.dragState.hasMoved;
+    this.dragState.isDragging = false;
+    this.returnTokens();
+    if (wasDrag) {
+      this.store.getState().setIsDragging(false);
+      endHistoryTransaction(this.store);
+    }
+    if (this.dragState.animationFrameId) window.cancelAnimationFrame(this.dragState.animationFrameId);
+    delete this.dragState.animationFrameId;
+    this.dragRuler?.end();
+    delete this.dragState.rulerTokenId;
+    this.cleanupDragListeners();
+    this.viewport.plugins.resume('drag');
+    this.dragState.pendingUpdate = false;
+    this.dragState.hasMoved = false;
+    delete this.dragState.clickToken;
+    this.reportHeld([]);
+  };
+
+  /** The dragged tokens back where the drag started, sprites and store alike. */
+  private returnTokens(): void {
+    const initial = Object.entries(this.dragState.initialPositions);
+    for (const [id, position] of initial) {
+      this.getTokenSprite?.(id)?.position.set(position.x, position.y);
+      this.updateUIPosition?.(id, position.x, position.y);
+    }
+    if (this.dragState.hasMoved) this.store.getState().setTokenPositions(initial.map(([id, position]) => ({ id, x: position.x, y: position.y })));
   }
 
   private getConditionDefs(): ConditionDefinition[] {
@@ -938,6 +988,7 @@ export class InteractionController implements ITokenInteractionController {
   }
 
   destroyAll(): void {
+    if (this.isPlayerView) this.eventBus.off(REMOTE_DRAG_CANCEL, this.cancelDrag);
     // Clean up all hover handlers
     for (const tokenId in this.hoverHandlers) {
       delete this.hoverHandlers[tokenId];
