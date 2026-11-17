@@ -1,6 +1,7 @@
 import type { DisposerSet } from './disposers';
 import type { ApiEvents } from './events';
 import type { ApiServices } from './services';
+import { lightingApi } from './lighting';
 import { presentationApi } from './presentation';
 import { rulesApi } from './rules';
 import { settingsApi } from './settings';
@@ -22,5 +23,6 @@ export function buildExtension(scope: ExtensionScope, services: ApiServices): At
   }
   return Object.freeze({ id: scope.id, on, views: viewsApi(services.views, scope.disposers), rules: rulesApi(services.app),
     settings: settingsApi(services.settings), storage: storageApi(services.app, scope.id),
-    presentation: presentationApi(services.app, services.views, scope.disposers, scope.id) });
+    presentation: presentationApi(services.app, services.views, scope.disposers, scope.id),
+    lighting: lightingApi(services.views, scope.disposers) });
 }

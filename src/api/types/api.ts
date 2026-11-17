@@ -1,5 +1,6 @@
 import type { Plugin } from 'obsidian';
 import type { AtlasCapability, Disposer, ViewId } from './common';
+import type { LightingApi } from './lighting';
 import type { PresentationApi } from './presentation';
 import type { RulesApi } from './rules';
 import type { AtlasSettingKey, SettingsApi, StorageApi } from './settings';
@@ -39,4 +40,5 @@ export interface AtlasExtension {
   readonly settings: SettingsApi;
   readonly storage: StorageApi;
   readonly presentation: PresentationApi;
+  readonly lighting: LightingApi;
 }
