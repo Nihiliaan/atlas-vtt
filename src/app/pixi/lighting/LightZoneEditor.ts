@@ -9,7 +9,7 @@ import { areaHandlePoint } from '../../vision/polygonArea';
 import { PolygonAreaEditor } from '../areas/PolygonAreaEditor';
 import { lightZoneOverlay } from './LightZoneOverlay';
 import { snapWallCorner, wallSnapGrid } from './wallGridSnap';
-import { snapToWallEnd } from './wallEnds';
+import { wallEndNear } from './wallEnds';
 
 export interface LightZoneEditorDeps {
   viewport: Viewport;
@@ -63,7 +63,7 @@ export class LightZoneEditor extends PolygonAreaEditor<LightZone> {
         },
         // The engine reads a zone's outline from a list of this length: the last corner closes it.
         maxCorners: MAX_ZONE_CORNERS,
-        snap: (point, { altKey }) => (altKey ? point : snapToWallEnd(point, levelObjects(store.getState()).walls, viewport.scale.x) ?? snapWallCorner(wallSnapGrid(store.getState().grid), point)),
+        snap: (point, { altKey }) => (altKey ? point : wallEndNear(point, levelObjects(store.getState()).walls, viewport.scale.x) ?? snapWallCorner(wallSnapGrid(store.getState().grid), point)),
       },
     });
     zoneDeps.eventBus.on('wall-submode-changed', this.onSubMode);

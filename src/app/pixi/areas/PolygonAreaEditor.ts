@@ -125,7 +125,9 @@ export class PolygonAreaEditor<Area extends PolygonArea> implements AreaToolPoin
     if (this.drag) this.cancelDrag();
     const zoom = this.zoom();
     if (this.drawing) {
-      if (closesDraft(this.draft, point, zoom)) this.close();
+      // The corner lands where it snaps first: a click closes on the first corner where it snapped to.
+      const at = this.deps.areas.snap(point, keys);
+      if (closesDraft(this.draft, at, zoom)) this.close();
       else this.place(point, keys);
       return true;
     }

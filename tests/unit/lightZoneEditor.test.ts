@@ -18,7 +18,7 @@ describe('the light zone tool', () => {
     expect(made.zones()).toEqual([]);
     expect(made.editor.drawing).toBe(true);
     expect(made.editor.handleEnter()).toBe(true);
-    expect(made.zones()).toMatchObject([{ polygon: [{ x: 100, y: 100 }, { x: 300, y: 100 }, { x: 300, y: 300 }, { x: 100, y: 300 }] }]);
+    expect(made.zones()).toMatchObject([{ polygon: [{ x: 70, y: 70 }, { x: 280, y: 70 }, { x: 280, y: 280 }, { x: 70, y: 280 }] }]);
     expect(made.steps()).toBe(1);
     expect(made.editor.drawing).toBe(false);
     made.undo();
@@ -44,10 +44,10 @@ describe('the light zone tool', () => {
     expect(made.zones()).toHaveLength(1);
     expect(made.zones()[0]!.polygon).toHaveLength(4);
     // The second click of a double click lands on the corner the first one placed.
-    for (const [x, y] of [[500, 100], [600, 100], [600, 200], [600, 200]] as const) made.click(x, y);
+    for (const [x, y] of [[490, 70], [630, 70], [630, 210], [630, 210]] as const) made.click(x, y);
     made.editor.doubleClick();
     expect(made.zones()).toHaveLength(2);
-    expect(made.zones()[1]!.polygon).toEqual([{ x: 500, y: 100 }, { x: 600, y: 100 }, { x: 600, y: 200 }]);
+    expect(made.zones()[1]!.polygon).toEqual([{ x: 490, y: 70 }, { x: 630, y: 70 }, { x: 630, y: 210 }]);
   });
 
   it('needs three corners: Enter on fewer keeps drawing, and Escape drops what was placed without an undo step', () => {
@@ -88,21 +88,32 @@ describe('the light zone tool', () => {
     for (const x of [150, 180, 220, 250]) made.editor.pointerMove({ x, y: 200 }, { altKey: false });
     expect(clear).not.toHaveBeenCalled();
     // Onto a corner and off it again: the corner grows and shrinks.
-    made.editor.pointerMove({ x: 300, y: 300 }, { altKey: false });
-    made.editor.pointerMove({ x: 301, y: 300 }, { altKey: false });
+    made.editor.pointerMove({ x: 280, y: 280 }, { altKey: false });
+    made.editor.pointerMove({ x: 281, y: 280 }, { altKey: false });
     expect(clear).toHaveBeenCalledTimes(1);
-    made.editor.pointerMove({ x: 250, y: 250 }, { altKey: false });
+    made.editor.pointerMove({ x: 210, y: 210 }, { altKey: false });
     expect(clear).toHaveBeenCalledTimes(2);
   });
 
-  it('snaps a corner to a wall\'s end close by, and places it freely with Alt', () => {
+  it('snaps a corner to a wall\'s end close by, else to the grid, and places it freely with Alt', () => {
     const made = setup();
     made.store.getState().addWall({ type: 'solid', p1: { x: 100, y: 100 }, p2: { x: 300, y: 100 }, closed: true });
     made.click(104, 97);
     made.click(296, 105, { alt: true });
     made.click(200, 300);
     made.editor.handleEnter();
-    expect(made.zones()[0]!.polygon).toEqual([{ x: 100, y: 100 }, { x: 296, y: 105 }, { x: 200, y: 300 }]);
+    // The first corner takes the wall's end; away from ends the third lands on the grid's crossings.
+    expect(made.zones()[0]!.polygon).toEqual([{ x: 100, y: 100 }, { x: 296, y: 105 }, { x: 210, y: 280 }]);
+  });
+
+  it('snaps a corner to a grid crossing where no wall is close, and places it freely with Alt', () => {
+    const made = setup();
+    made.click(104, 97);
+    made.click(296, 105, { alt: true });
+    made.click(200, 300);
+    made.editor.handleEnter();
+    // No walls: the corners land on the grid's crossings (70px cells), Alt's corner where it was.
+    expect(made.zones()[0]!.polygon).toEqual([{ x: 70, y: 70 }, { x: 296, y: 105 }, { x: 210, y: 280 }]);
   });
 
 
@@ -119,7 +130,7 @@ describe('the light zone tool', () => {
     expect(made.editor.drawing).toBe(false);
     expect(made.full).toHaveBeenCalledTimes(1);
     // Its corners can still be moved and its popover opened.
-    made.click(200, 200);
+    made.click(175, 175);
     expect(made.store.getState().lightZonePopover).toBe(made.zones()[MAX_LIGHT_ZONES - 1]!.id);
   });
 
@@ -130,7 +141,7 @@ describe('the light zone tool', () => {
     const [zone] = made.zones();
     made.store.getState().closeLightZonePopover();
     // The handle sits in the middle of the square.
-    expect(made.click(202, 199)).toBe(true);
+    expect(made.click(175, 175)).toBe(true);
     expect(made.store.getState().lightZonePopover).toBe(zone!.id);
     expect(made.editor.drawing).toBe(false);
     expect(made.editor.handleDelete()).toBe(true);
@@ -142,8 +153,8 @@ describe('the light zone tool', () => {
     const made = setup();
     corners(made);
     made.editor.handleEnter();
-    expect(made.editor.cursorAt({ x: 300, y: 300 })).toBe('grab');
-    expect(made.editor.cursorAt({ x: 200, y: 200 })).toBe('pointer');
+    expect(made.editor.cursorAt({ x: 280, y: 280 })).toBe('grab');
+    expect(made.editor.cursorAt({ x: 175, y: 175 })).toBe('pointer');
     expect(made.editor.cursorAt({ x: 500, y: 500 })).toBe('crosshair');
   });
 
