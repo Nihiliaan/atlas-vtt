@@ -6,7 +6,8 @@ import type { Point } from '../../types/visionTypes';
 import type { WallSegment, WallType } from '../../types/wallTypes';
 import { connectedChain, endsAt, snapToWallEnd, type WallEnd } from '../lighting/wallEnds';
 import { withoutIdentity, type WallEdit } from '../lighting/wallJoints';
-import { wallSnapGrid } from '../lighting/wallGridSnap';
+import { snapWallCorner, wallSnapGrid } from '../lighting/wallGridSnap';
+import { copyWalls, readWallClipboard } from '../lighting/wallClipboard';
 import { levelObjects } from '../../levels/levelObjects';
 
 /** Screen pixels a pressed wall end must travel before it follows the pointer: less is a click. */
@@ -137,26 +138,28 @@ export class WallInteraction {
     this.clearSelection();
   }
 
-  /**
-   * Copies all selected walls, shifted by `offset` — a square grid's cell unless told otherwise —
-   * and selects the copies, as one undo step. Returns their ids, empty where nothing is selected.
-   */
-  duplicateSelected(offset?: Point): string[] {
+  /** Puts the selected walls in the clipboard, unchanged; nothing is created. False where nothing is selected. */
+  copySelected(): boolean {
     this.keepShownSelection();
-    const shift = offset ?? ((): Point => {
-      const grid = wallSnapGrid(this.store.getState().grid);
-      const step = grid?.size ?? 10;
-      return { x: step, y: step };
-    })();
     const walls = levelObjects(this.store.getState()).walls;
     const copies = Array.from(this.selectedWallIds)
       .map((id) => walls[id])
       .filter((wall): wall is WallSegment => wall !== undefined)
-      .map((wall) => {
-        const copy = withoutIdentity(wall);
-        return { ...copy, p1: { x: copy.p1.x + shift.x, y: copy.p1.y + shift.y }, p2: { x: copy.p2.x + shift.x, y: copy.p2.y + shift.y } };
-      });
-    if (copies.length === 0) return [];
+      .map((wall) => withoutIdentity(wall));
+    return copyWalls(copies);
+  }
+
+  /**
+   * Creates the clipboard's walls as one undo step, their bounding box centred on `at` — which a
+   * square grid snaps to a crossing first — and selects the copies. Returns their ids, empty where
+   * the clipboard is empty.
+   */
+  pasteWalls(at: Point): string[] {
+    const clip = readWallClipboard();
+    if (!clip) return [];
+    const target = snapWallCorner(wallSnapGrid(this.store.getState().grid), at);
+    const shift = { x: target.x - clip.center.x, y: target.y - clip.center.y };
+    const copies = clip.walls.map((wall) => ({ ...wall, p1: { x: wall.p1.x + shift.x, y: wall.p1.y + shift.y }, p2: { x: wall.p2.x + shift.x, y: wall.p2.y + shift.y } }));
     const ids = runHistoryTransaction(this.store, () => this.store.getState().editWalls([], copies));
     this.selectedWallIds = new Set(ids);
     this.syncRendererSelection();

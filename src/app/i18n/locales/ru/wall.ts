@@ -22,5 +22,6 @@ export const wall: Translation = {
   'wall.limited': 'Ограниченная (видно за первой)',
   'wall.deleteOne': 'Удалить эту стену',
 
-  'wall.duplicate': 'Дублировать',
+  'wall.copy': 'Копировать',
+  'wall.paste': 'Вставить',
 };

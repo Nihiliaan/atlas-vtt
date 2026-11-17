@@ -225,31 +225,35 @@ describe('the wall menu', () => {
     expect(labels({ x: 135, y: 401 })).not.toContain('Add point');
   });
 
-  it('duplicates the selected walls shifted, selects the copies, and undoes as one step', () => {
+  it('copies the selected walls into the clipboard and pastes them centred on the pointer, selected, as one undo step', () => {
     const { editor, store, wall } = setup();
-    // Nothing selected yet: nothing copied.
-    expect(editor.walls.duplicateSelected({ x: 50, y: 25 })).toEqual([]);
+    // Nothing selected: nothing copied.
+    expect(editor.walls.copySelected()).toBe(false);
     editor.walls.selectWallChain(wall, false);
-    const copied = editor.walls.duplicateSelected({ x: 50, y: 25 });
-    const walls = Object.values(store.getState().objects.walls);
-    expect(walls).toHaveLength(2);
-    expect(store.getState().objects.walls[copied[0]!]).toMatchObject({ p1: { x: 150, y: 125 }, p2: { x: 350, y: 125 }, type: 'solid', closed: true });
+    expect(editor.walls.copySelected()).toBe(true);
+    // Copying alone creates nothing.
+    expect(Object.values(store.getState().objects.walls)).toHaveLength(1);
+    const pasted = editor.walls.pasteWalls({ x: 490, y: 420 });
+    const copy = store.getState().objects.walls[pasted[0]!];
+    // The wall (100,100)–(300,100) is centred (200,100); its paste centres on the crossing (490,420).
+    expect(copy).toMatchObject({ p1: { x: 390, y: 420 }, p2: { x: 590, y: 420 }, type: 'solid', closed: true });
     expect(store.getState().objects.walls[wall]).toMatchObject({ p1: { x: 100, y: 100 }, p2: { x: 300, y: 100 } });
-    expect(editor.walls.getSelectedWallIds()).toEqual(copied);
+    expect(editor.walls.getSelectedWallIds()).toEqual(pasted);
     store.temporal.getState().undo();
     expect(Object.values(store.getState().objects.walls)).toHaveLength(1);
   });
 
-  it('copies from the menu\'s Duplicate entry, shifted alike on both ends', () => {
+  it('offers Copy in the selection\'s menu and Paste in the empty floor\'s menu, where the copies land', () => {
     const { editor, store, wall } = setup();
-    const before = store.getState().objects.walls[wall]!;
-    choose(menu(editor, store, { x: 160, y: 102 }), 'Duplicate');
+    choose(menu(editor, store, { x: 160, y: 102 }), 'Copy');
+    expect(Object.values(store.getState().objects.walls)).toHaveLength(1);
+    // The empty floor far from every wall: its menu holds the paste.
+    choose(menu(editor, store, { x: 560, y: 560 }), 'Paste');
     const walls = Object.values(store.getState().objects.walls);
     expect(walls).toHaveLength(2);
     const copy = walls.find((side) => side.id !== wall)!;
-    expect(copy.p1.x - before.p1.x).toBe(copy.p2.x - before.p2.x);
-    expect(copy.p1.y - before.p1.y).toBe(copy.p2.y - before.p2.y);
-    expect(copy.p1.x - before.p1.x).toBeGreaterThan(0);
+    expect((copy.p1.x + copy.p2.x) / 2).toBeCloseTo(560);
+    expect((copy.p1.y + copy.p2.y) / 2).toBeCloseTo(560);
     expect(editor.walls.getSelectedWallIds()).toEqual([copy.id]);
   });
 });

@@ -9,5 +9,6 @@ export const wall: Translation = {
   'wall.allowRight': '允许从右侧透过',
   'wall.deleteMany': { other: '删除（{count} 面墙）' },
 
-  'wall.duplicate': '复制',
+  'wall.copy': '复制',
+  'wall.paste': '粘贴',
 };

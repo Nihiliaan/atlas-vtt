@@ -8,6 +8,7 @@ import type { WallInteraction } from '../vision/WallInteraction';
 import type { WallRenderer } from '../vision/WallRenderer';
 import { splitWall } from './wallEdits';
 import { removeDoor, removeJoint } from './wallJoints';
+import { readWallClipboard } from './wallClipboard';
 import { t } from '../../i18n';
 import { levelObjects } from '../../levels/levelObjects';
 
@@ -70,7 +71,13 @@ export function showWallMenu(context: LightingMenuContext, worldX: number, world
   const segmentId = joint ? null : wallRenderer.hitTestWalls(worldX, worldY);
   const hitWallId = segmentId ?? vertexHit?.wallId;
   if (hitWallId && !walls.getSelectedWallIds().includes(hitWallId)) walls.selectWallChain(hitWallId, false);
-  if (!walls.hasSelection()) return;
+  if (!walls.hasSelection()) {
+    // The empty floor's menu holds only the paste: the copies land where the pointer is.
+    if (readWallClipboard()) {
+      openContextMenuGlobal([{ type: 'item', label: t('wall.paste'), icon: 'clipboard-paste', onClick: () => walls.pasteWalls({ x: worldX, y: worldY }) }], { x: screenX, y: screenY });
+    }
+    return;
+  }
 
   const selected = walls.getSelectedWallIds();
   const directions = new Set(selected.map((id) => allWalls[id]?.direction ?? 'both'));
@@ -136,7 +143,8 @@ export function showWallMenu(context: LightingMenuContext, worldX: number, world
   if (segmentId && selected.length > 1) {
     entries.push({ type: 'item', label: t('wall.deleteOne'), icon: 'trash', onClick: () => walls.apply({ remove: [segmentId], add: [] }) });
   }
-  entries.push({ type: 'item', label: t('wall.duplicate'), icon: 'copy', onClick: () => walls.duplicateSelected() });
+  entries.push({ type: 'item', label: t('wall.copy'), icon: 'copy', onClick: () => walls.copySelected() });
+  if (readWallClipboard()) entries.push({ type: 'item', label: t('wall.paste'), icon: 'clipboard-paste', onClick: () => walls.pasteWalls({ x: worldX, y: worldY }) });
   entries.push({
     type: 'item',
     label: selected.length > 1 ? t('wall.deleteMany', { count: selected.length }) : t('common.delete'),
