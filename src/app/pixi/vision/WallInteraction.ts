@@ -5,7 +5,8 @@ import type { WallRenderer } from './WallRenderer';
 import type { Point } from '../../types/visionTypes';
 import type { WallSegment, WallType } from '../../types/wallTypes';
 import { connectedChain, endsAt, snapToWallEnd, type WallEnd } from '../lighting/wallEnds';
-import type { WallEdit } from '../lighting/wallJoints';
+import { withoutIdentity, type WallEdit } from '../lighting/wallJoints';
+import { wallSnapGrid } from '../lighting/wallGridSnap';
 import { levelObjects } from '../../levels/levelObjects';
 
 /** Screen pixels a pressed wall end must travel before it follows the pointer: less is a click. */
@@ -134,6 +135,32 @@ export class WallInteraction {
   apply(edit: WallEdit): void {
     this.store.getState().editWalls(edit.remove, edit.add);
     this.clearSelection();
+  }
+
+  /**
+   * Copies all selected walls, shifted by `offset` — a square grid's cell unless told otherwise —
+   * and selects the copies, as one undo step. Returns their ids, empty where nothing is selected.
+   */
+  duplicateSelected(offset?: Point): string[] {
+    this.keepShownSelection();
+    const shift = offset ?? ((): Point => {
+      const grid = wallSnapGrid(this.store.getState().grid);
+      const step = grid?.size ?? 10;
+      return { x: step, y: step };
+    })();
+    const walls = levelObjects(this.store.getState()).walls;
+    const copies = Array.from(this.selectedWallIds)
+      .map((id) => walls[id])
+      .filter((wall): wall is WallSegment => wall !== undefined)
+      .map((wall) => {
+        const copy = withoutIdentity(wall);
+        return { ...copy, p1: { x: copy.p1.x + shift.x, y: copy.p1.y + shift.y }, p2: { x: copy.p2.x + shift.x, y: copy.p2.y + shift.y } };
+      });
+    if (copies.length === 0) return [];
+    const ids = runHistoryTransaction(this.store, () => this.store.getState().editWalls([], copies));
+    this.selectedWallIds = new Set(ids);
+    this.syncRendererSelection();
+    return ids;
   }
 
   /** Change the type of all selected walls. */

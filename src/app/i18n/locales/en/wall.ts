@@ -21,4 +21,5 @@ export const wall = {
   'wall.blocksLight': 'Light only',
   'wall.limited': 'Limited (see past the first)',
   'wall.deleteOne': 'Delete this wall',
+  'wall.duplicate': 'Duplicate',
 } as const satisfies Record<string, Message>;

@@ -21,4 +21,6 @@ export const wall: Translation = {
   'wall.blocksLight': 'Только свет',
   'wall.limited': 'Ограниченная (видно за первой)',
   'wall.deleteOne': 'Удалить эту стену',
+
+  'wall.duplicate': 'Дублировать',
 };

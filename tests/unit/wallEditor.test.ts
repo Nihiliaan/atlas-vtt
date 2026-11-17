@@ -109,21 +109,22 @@ describe('WallEditor joining walls', () => {
   it('starts a wall on a wall end clicked in place, joined to it, and leaves that end where it was', () => {
     const { editor, store, wall } = setup();
     click(editor, { x: 302, y: 103 });
+    // Away from ends the corner lands on the grid (70px cells); the joined end itself stays put.
     click(editor, { x: 300, y: 250 });
     expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 300, y: 100 });
-    expect(others(store, wall)).toMatchObject([{ p1: { x: 300, y: 100 }, p2: { x: 300, y: 250 } }]);
+    expect(others(store, wall)).toMatchObject([{ p1: { x: 300, y: 100 }, p2: { x: 280, y: 280 } }]);
   });
 
-  it('ends a wall on a wall end close by, also on a wall line, and where the pointer is with Alt', () => {
+  it('ends a wall on a wall end close by, on the grid rather than a wall line it crosses, and where the pointer is with Alt', () => {
     const { editor, store, wall } = setup();
     click(editor, { x: 500, y: 400 });
     click(editor, { x: 306, y: 104 });
-    expect(others(store, wall)).toMatchObject([{ p1: { x: 500, y: 400 }, p2: { x: 300, y: 100 } }]);
+    expect(others(store, wall)).toMatchObject([{ p1: { x: 490, y: 420 }, p2: { x: 300, y: 100 } }]);
     click(editor, { x: 500, y: 500 });
     click(editor, { x: 200, y: 100 });
     click(editor, { x: 600, y: 500 });
     click(editor, { x: 306, y: 104 }, true);
-    expect(others(store, wall).map((other) => other.p2)).toEqual([{ x: 300, y: 100 }, { x: 200, y: 100 }, { x: 306, y: 104 }]);
+    expect(others(store, wall).map((other) => other.p2)).toEqual([{ x: 300, y: 100 }, { x: 210, y: 70 }, { x: 306, y: 104 }]);
     expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 300, y: 100 });
   });
 
@@ -222,5 +223,33 @@ describe('the wall menu', () => {
     expect(labels({ x: 300, y: 100 })).not.toContain('Add point');
     store.getState().addWall({ type: 'door', p1: { x: 100, y: 400 }, p2: { x: 170, y: 400 }, closed: true });
     expect(labels({ x: 135, y: 401 })).not.toContain('Add point');
+  });
+
+  it('duplicates the selected walls shifted, selects the copies, and undoes as one step', () => {
+    const { editor, store, wall } = setup();
+    // Nothing selected yet: nothing copied.
+    expect(editor.walls.duplicateSelected({ x: 50, y: 25 })).toEqual([]);
+    editor.walls.selectWallChain(wall, false);
+    const copied = editor.walls.duplicateSelected({ x: 50, y: 25 });
+    const walls = Object.values(store.getState().objects.walls);
+    expect(walls).toHaveLength(2);
+    expect(store.getState().objects.walls[copied[0]!]).toMatchObject({ p1: { x: 150, y: 125 }, p2: { x: 350, y: 125 }, type: 'solid', closed: true });
+    expect(store.getState().objects.walls[wall]).toMatchObject({ p1: { x: 100, y: 100 }, p2: { x: 300, y: 100 } });
+    expect(editor.walls.getSelectedWallIds()).toEqual(copied);
+    store.temporal.getState().undo();
+    expect(Object.values(store.getState().objects.walls)).toHaveLength(1);
+  });
+
+  it('copies from the menu\'s Duplicate entry, shifted alike on both ends', () => {
+    const { editor, store, wall } = setup();
+    const before = store.getState().objects.walls[wall]!;
+    choose(menu(editor, store, { x: 160, y: 102 }), 'Duplicate');
+    const walls = Object.values(store.getState().objects.walls);
+    expect(walls).toHaveLength(2);
+    const copy = walls.find((side) => side.id !== wall)!;
+    expect(copy.p1.x - before.p1.x).toBe(copy.p2.x - before.p2.x);
+    expect(copy.p1.y - before.p1.y).toBe(copy.p2.y - before.p2.y);
+    expect(copy.p1.x - before.p1.x).toBeGreaterThan(0);
+    expect(editor.walls.getSelectedWallIds()).toEqual([copy.id]);
   });
 });

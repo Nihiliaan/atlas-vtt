@@ -11,7 +11,8 @@ export interface WallEdit {
   add: WallInput[];
 }
 
-function withoutIdentity(wall: WallSegment): WallInput {
+/** The wall as input for a new one: every property kept, the generated `id` and `kind` dropped. */
+export function withoutIdentity(wall: WallSegment): WallInput {
   const { id: _id, kind: _kind, ...rest } = wall;
   return rest;
 }

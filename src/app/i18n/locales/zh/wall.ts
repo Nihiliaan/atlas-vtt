@@ -8,4 +8,6 @@ export const wall: Translation = {
   'wall.allowLeft': '允许从左侧透过',
   'wall.allowRight': '允许从右侧透过',
   'wall.deleteMany': { other: '删除（{count} 面墙）' },
+
+  'wall.duplicate': '复制',
 };

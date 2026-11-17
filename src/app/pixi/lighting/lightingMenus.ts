@@ -136,6 +136,7 @@ export function showWallMenu(context: LightingMenuContext, worldX: number, world
   if (segmentId && selected.length > 1) {
     entries.push({ type: 'item', label: t('wall.deleteOne'), icon: 'trash', onClick: () => walls.apply({ remove: [segmentId], add: [] }) });
   }
+  entries.push({ type: 'item', label: t('wall.duplicate'), icon: 'copy', onClick: () => walls.duplicateSelected() });
   entries.push({
     type: 'item',
     label: selected.length > 1 ? t('wall.deleteMany', { count: selected.length }) : t('common.delete'),
