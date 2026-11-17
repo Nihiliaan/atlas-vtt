@@ -2,6 +2,7 @@ import type { EventEmitter } from 'events';
 import type { Viewport } from 'pixi-viewport';
 import { strokePolygons } from '../../lighting/exploredEdits';
 import { areaOf, extended, type RoomArea } from '../../lighting/rooms';
+import { wallsFromShape } from '../../lighting/wallShapes';
 import { carvedWalls, filledWalls } from '../../lighting/wallCarving';
 import { wallSpaces } from '../../lighting/wallSpaces';
 import { levelObjects } from '../../levels/levelObjects';
@@ -224,12 +225,20 @@ export class RoomEditor {
     state.addWall({ type: secret ? 'secret-door' : 'door', p1: extended(a, b, walls, reach), p2: extended(b, a, walls, reach), closed: true });
   }
 
-  /** Carves `area` or fills it in, as one edit of the level's walls and one undo step. */
+  /** Carves `area`, fills it in, or draws its outline as plain walls, as one edit of the level's walls and one undo step. */
   private apply(area: RoomArea): void {
     if (area.length === 0) return;
     const state = this.deps.store.getState();
-    const walls = levelObjects(state).walls;
     const chain = `room_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    if (state.roomTool.action === 'walls') {
+      const add = wallsFromShape(area, chain);
+      if (add.length === 0) return;
+      state.editWalls([], add);
+      // The walls drawn show at once.
+      this.shadeNow(true);
+      return;
+    }
+    const walls = levelObjects(state).walls;
     const { remove, add } = (this.filling ? filledWalls : carvedWalls)(area, wallList(walls), wallSpaces(walls), chain);
     if (remove.length === 0 && add.length === 0) return;
     state.editWalls(remove, add);

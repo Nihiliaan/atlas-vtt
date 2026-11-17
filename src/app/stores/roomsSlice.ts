@@ -2,8 +2,8 @@
 
 /** What a stroke of the rooms mode does, with which shape. Alt does the opposite of carving or filling while held. */
 export interface RoomToolOptions {
-  /** A door is dragged across an opening; Alt makes it a secret door. */
-  action: 'carve' | 'fill' | 'door';
+  /** A door is dragged across an opening; Alt makes it a secret door. Walls draws the shape's outline as plain walls, touching nothing else. */
+  action: 'carve' | 'fill' | 'door' | 'walls';
   shape: 'rectangle' | 'polygon' | 'lasso' | 'brush';
   /** Radius of the brush in map pixels. */
   brushSize: number;

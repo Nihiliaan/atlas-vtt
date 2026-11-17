@@ -41,6 +41,7 @@ export const DRAW_MODES: readonly ToolChoice<WallToolMode>[] = [
 export const ROOM_ACTIONS: readonly ToolChoice<RoomToolOptions['action']>[] = [
   { value: 'carve', icon: Pickaxe, label: t('rooms.carve'), tip: t('rooms.carveTip') },
   { value: 'fill', icon: PaintBucket, label: t('rooms.fill'), tip: t('rooms.fillTip') },
+  { value: 'walls', icon: BrickWall, label: t('rooms.walls'), tip: t('rooms.wallsTip') },
   { value: 'door', icon: DoorOpen, label: t('rooms.door'), tip: t('rooms.doorHint') },
 ]
 
