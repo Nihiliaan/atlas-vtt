@@ -26,6 +26,12 @@ function snapToken(grid: FormationGrid, point: Point, tokenSize: number): Point 
   return snapTokenCenter(point, tokenSize, grid.type, grid.size, (p) => cellToWorld(grid, worldToCell(grid, p)));
 }
 
+/** Where a token of `tokenSize` dropped at `point` lands, as the GM's drag puts it; unchanged without a grid or with snapping off (`snapPoint` of the extension API). */
+export function snapDroppedToken(grid: GridState | null, point: Point, tokenSize: number): Point {
+  const geometry = tokenSnapGrid(grid);
+  return geometry ? snapToken(geometry, point, tokenSize) : { x: point.x, y: point.y };
+}
+
 /** One diagonal cell as a lattice vector, so shifted copies stay aligned with the grid. */
 export function duplicateStep(grid: GridState | null): Point {
   const geometry = formationGridFromOptions(grid);

@@ -3,6 +3,7 @@ import type { AtlasCapability, Disposer, ViewId } from './common';
 import type { LightingApi } from './lighting';
 import type { PresentationApi } from './presentation';
 import type { RulesApi } from './rules';
+import type { TokensApi } from './tokens';
 import type { AtlasSettingKey, SettingsApi, StorageApi } from './settings';
 import type { ViewInfo, ViewsApi } from './views';
 
@@ -41,4 +42,5 @@ export interface AtlasExtension {
   readonly storage: StorageApi;
   readonly presentation: PresentationApi;
   readonly lighting: LightingApi;
+  readonly tokens: TokensApi;
 }

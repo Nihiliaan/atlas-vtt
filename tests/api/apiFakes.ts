@@ -100,3 +100,8 @@ export function trackerWith(views: FakeView[], active: () => FakeView | null = (
 export function loadMap(view: FakeView): void {
   view.atlasStore.setState({ mapPath: 'maps/a.atlasmap', mapLoaded: true, isMapLoading: false });
 }
+
+/** A minimal token entity for store seeds. */
+export function makeToken(id: string): { id: string; kind: 'token'; x: number; y: number; imagePath: string } {
+  return { id, kind: 'token', x: 0, y: 0, imagePath: '' };
+}
