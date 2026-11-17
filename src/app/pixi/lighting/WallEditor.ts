@@ -11,6 +11,8 @@ import type { WallType } from '../../types/wallTypes';
 import { DoorPlacement } from '../vision/DoorPlacement';
 import { WallInteraction } from '../vision/WallInteraction';
 import { WallRenderer } from '../vision/WallRenderer';
+import type { Box } from '../../vision/polygonBounds';
+import { areaTouches } from '../../annotations/selectArea';
 import { WallDrawingSession } from './WallDrawingSession';
 import { splitWall } from './wallEdits';
 import { chainEndingAt, wallEndNear } from './wallEnds';
@@ -18,6 +20,19 @@ import { snapWallCorner, wallSnapGrid } from './wallGridSnap';
 import { levelObjects } from '../../levels/levelObjects';
 
 interface SegmentEvent { p1: Point; p2: Point; type: WallType; chainId: string }
+
+/** Screen pixels a pressed floor must travel before the press is a marquee: less is a click. */
+const MARQUEE_THRESHOLD = 4;
+
+/** A press on the floor of a point-to-point tool: dragged past a click's reach, a marquee; released in place, a chain starts there. */
+interface Marquee {
+  pressAt: Point;
+  addTo: boolean;
+  shift: boolean;
+  free: boolean;
+  /** Set once the press has become a drag. */
+  box: Box | null;
+}
 
 /**
  * The lighting tool's editor: wall lines and their handles, and the tool's input to them. Lights
@@ -35,6 +50,8 @@ export class WallEditor {
   private readonly cleanups: Array<() => void> = [];
   /** Alt was held at the last pointer move: what is drawn lands where the pointer is, not on a wall end close by. */
   private free = false;
+  /** The press being decided: a marquee while it drags, a chain start where it is released. */
+  private marquee: Marquee | null = null;
 
   /** `onLightSelection` shows the selected lights on their markers; `lightPresets` are the lights of the map's collection. */
   constructor(
@@ -104,9 +121,8 @@ export class WallEditor {
       return true;
     }
     if (settings.mode === 'point-to-point') {
-      // A chain's first corner lands like every later one: on a wall end close by, else on the grid.
-      const at = this.cornerAt(point, alt);
-      this.tool.addVertex(at.x, at.y, shift);
+      // A press away from walls may become a marquee: dragged, it takes the walls it touches; clicked in place, it starts a chain.
+      this.marquee = { pressAt: point, addTo: ctrl, shift, free: alt, box: null };
       return true;
     }
     const start = this.vertexAt(point) ?? point;
@@ -126,6 +142,7 @@ export class WallEditor {
       this.walls.handlePointerMove(point.x, point.y, alt);
       return;
     }
+    if (this.marquee) this.moveMarquee(point);
     if (!this.tool.isCurrentlyDrawing()) return;
     if (this.tool.getSettings().mode === 'point-to-point') {
       const end = alt ? null : this.wallEndNear(point);
@@ -140,8 +157,11 @@ export class WallEditor {
 
   /** A wall end clicked in place starts a chain there, joined to it; pressed and dragged, it moved. */
   pointerUp(): void {
+    const marquee = this.marquee;
+    this.marquee = null;
     const clicked = this.walls.handlePointerUp();
-    if (clicked && this.drawsChains && !this.tool.isCurrentlyDrawing()) {
+    if (marquee) this.finishMarquee(marquee);
+    else if (clicked && this.drawsChains && !this.tool.isCurrentlyDrawing()) {
       this.walls.clearSelection();
       this.startChainAt(clicked);
     }
@@ -175,10 +195,14 @@ export class WallEditor {
     return this.shown && (this.doors.active || this.drawingChain || this.renderer.hitTestVertices(point.x, point.y) !== null);
   }
 
-  /** Escape: stop placing a door, drop the chain being drawn, or clear the wall selection. */
+  /** Escape: stop placing a door, drop a marquee being drawn, drop the chain being drawn, or clear the wall selection. */
   handleEscape(): boolean {
     if (!this.shown) return false;
     if (this.doors.active) this.doors.cancel();
+    else if (this.marquee) {
+      this.marquee = null;
+      this.renderer.setMarquee(null);
+    }
     else if (this.tool.isCurrentlyDrawing()) this.tool.cancelDrawing();
     else if (this.walls.hasSelection()) this.walls.clearSelection();
     else return false;
@@ -220,6 +244,35 @@ export class WallEditor {
     this.tool.continueFromEndpoint(point.x, point.y, chainEndingAt(point, levelObjects(this.store.getState()).walls));
   }
 
+  /** The pressed floor follows the pointer; past a click's reach, the press draws a marquee's box. */
+  private moveMarquee(point: Point): void {
+    const marquee = this.marquee!;
+    if (!marquee.box && Math.hypot(point.x - marquee.pressAt.x, point.y - marquee.pressAt.y) < MARQUEE_THRESHOLD / this.renderer.zoom) return;
+    marquee.box = {
+      minX: Math.min(marquee.pressAt.x, point.x),
+      maxX: Math.max(marquee.pressAt.x, point.x),
+      minY: Math.min(marquee.pressAt.y, point.y),
+      maxY: Math.max(marquee.pressAt.y, point.y),
+    };
+    this.renderer.setMarquee(marquee.box);
+  }
+
+  /** A marquee's release: the walls its box touches take the selection, and a click instead starts a chain where it was pressed. */
+  private finishMarquee(marquee: Marquee): void {
+    this.renderer.setMarquee(null);
+    if (!marquee.box) {
+      const at = this.cornerAt(marquee.pressAt, marquee.free);
+      this.tool.addVertex(at.x, at.y, marquee.shift);
+      return;
+    }
+    const walls = levelObjects(this.store.getState()).walls;
+    const box = marquee.box;
+    const ids = Object.values(walls)
+      .filter((wall) => areaTouches(box, box, [[wall.p1, wall.p2]]))
+      .map((wall) => wall.id);
+    this.walls.setSelected(ids, marquee.addTo);
+  }
+
   /** Ends the stroke being drawn, on a wall end close to where it stopped (or its own start) unless Alt was held. */
   private finishStroke(): void {
     if (!this.tool.isCurrentlyDrawing() || this.tool.getSettings().mode !== 'freeform') return;
@@ -234,8 +287,10 @@ export class WallEditor {
     this.renderer.preview.clearStroke();
   }
 
-  /** Ends a drag, a door placement and the chain or stroke being drawn. */
+  /** Ends a drag, a door placement, a marquee and the chain or stroke being drawn. */
   private stop(): void {
+    this.marquee = null;
+    this.renderer.setMarquee(null);
     this.walls.handlePointerUp();
     this.doors.cancel();
     if (this.store.getState().activeTool === 'wall') {

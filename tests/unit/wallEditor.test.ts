@@ -253,3 +253,43 @@ describe('the wall menu', () => {
     expect(editor.walls.getSelectedWallIds()).toEqual([copy.id]);
   });
 });
+
+describe('the wall marquee', () => {
+  it('takes the walls its box touches, and with Ctrl keeps the selection it had', () => {
+    const { editor, store, wall } = setup();
+    const other = store.getState().addWall({ type: 'solid', p1: { x: 500, y: 500 }, p2: { x: 700, y: 500 }, closed: true });
+    drag(editor, { x: 50, y: 50 }, { x: 350, y: 150 });
+    expect(editor.walls.getSelectedWallIds()).toEqual([wall]);
+    editor.pointerDown({ x: 450, y: 450 }, false, true);
+    editor.pointerMove({ x: 750, y: 550 });
+    editor.pointerUp();
+    expect(editor.walls.getSelectedWallIds()).toEqual(expect.arrayContaining([wall, other]));
+  });
+
+  it('takes nothing where its box crosses no wall, and Escape drops it while it is drawn', () => {
+    const { editor, store } = setup();
+    editor.pointerDown({ x: 400, y: 400 }, false, false);
+    editor.pointerMove({ x: 450, y: 450 });
+    editor.pointerUp();
+    expect(editor.walls.getSelectedWallIds()).toEqual([]);
+    // A dragged press starts no chain.
+    expect(Object.values(store.getState().objects.walls)).toHaveLength(1);
+    editor.pointerDown({ x: 50, y: 50 }, false, false);
+    editor.pointerMove({ x: 350, y: 150 });
+    expect(editor.handleEscape()).toBe(true);
+    editor.pointerUp();
+    expect(editor.walls.getSelectedWallIds()).toEqual([]);
+  });
+
+  it('starts a chain where a press is released in place', () => {
+    const { editor, store } = setup();
+    editor.pointerDown({ x: 490, y: 420 }, false, false);
+    // Two screen pixels: still a click, not a marquee.
+    editor.pointerMove({ x: 492, y: 421 });
+    editor.pointerUp();
+    click(editor, { x: 493, y: 350 });
+    const walls = Object.values(store.getState().objects.walls);
+    expect(walls).toHaveLength(2);
+    expect(walls.find((side) => side.p1.y === 420)).toMatchObject({ p1: { x: 490, y: 420 } });
+  });
+});

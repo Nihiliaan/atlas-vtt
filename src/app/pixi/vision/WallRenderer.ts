@@ -8,6 +8,7 @@ import type { ViewAtlasState } from '../../storeFactory';
 import type { WallSegment } from '../../types/wallTypes';
 import { cssColorToHexNumber } from '../utils/colorUtils';
 import { destroyTree } from '../utils/destroyTree';
+import type { Box } from '../../vision/polygonBounds';
 import { KindWallLayer, type KindWall } from './KindWallLayer';
 import { drawDashedLine, hasKindLook } from './wallKindLook';
 import { VERTEX_HANDLE_RADIUS, WallPreview } from './WallPreview';
@@ -28,6 +29,8 @@ export class WallRenderer {
   /** The walls with a look of their own (`wallKindLook`), laid out in screen pixels. */
   private readonly kinds: KindWallLayer;
   private handleGraphics: Graphics;
+  /** The rectangle a marquee drag draws, on the world's scale. */
+  private marqueeGraphics: Graphics;
   /** The chain being drawn, a freehand stroke, a door being placed. */
   readonly preview: WallPreview;
   private store: StoreApi<ViewAtlasState>;
@@ -50,11 +53,13 @@ export class WallRenderer {
 
     this.wallGraphics = new Graphics();
     this.handleGraphics = new Graphics();
+    this.marqueeGraphics = new Graphics();
 
     this.container.addChild(this.wallGraphics);
     this.kinds = new KindWallLayer(viewport);
     this.container.addChild(this.kinds.graphics);
     this.container.addChild(this.handleGraphics);
+    this.container.addChild(this.marqueeGraphics);
     this.preview = new WallPreview(() => this.accentColor);
     this.container.addChild(this.preview.graphics);
 
@@ -82,6 +87,15 @@ export class WallRenderer {
   setSelectedWalls(ids: string[]): void {
     this.selectedWallIds = new Set(ids);
     this.forceRedraw();
+  }
+
+  /** Draws the marquee's box over the walls, or nothing where it is over (`null`). */
+  setMarquee(box: Box | null): void {
+    this.marqueeGraphics.clear();
+    if (!box) return;
+    this.marqueeGraphics.rect(box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY);
+    this.marqueeGraphics.fill({ color: this.accentColor, alpha: 0.08 });
+    this.marqueeGraphics.stroke({ color: this.accentColor, width: 1 / this.zoom, alpha: 0.9 });
   }
 
   private redraw(state: ViewAtlasState): void {

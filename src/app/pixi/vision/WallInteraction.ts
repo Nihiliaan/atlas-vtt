@@ -245,6 +245,17 @@ export class WallInteraction {
     this.syncRendererSelection();
   }
 
+  /** The marquee's take: `ids` replace the selection, or, additively, join it; lights keep theirs only additively. */
+  setSelected(ids: readonly string[], additive: boolean): void {
+    if (additive) {
+      for (const id of ids) this.selectedWallIds.add(id);
+    } else {
+      this.selectedWallIds = new Set(ids);
+      this.selectedLightIds.clear();
+    }
+    this.syncRendererSelection();
+  }
+
   /** Selects a light; with `addToSelection` toggles it in or out. */
   selectLight(lightId: string, addToSelection: boolean): void {
     if (addToSelection) {
