@@ -103,6 +103,8 @@ import { MapProcessing } from './src/app/pixi/mosaicCanvas/mapProcessing';
 import { registerMapProcessingStatus } from './src/app/plugin/mapProcessingStatus';
 import { DungeonWorkerClient } from './src/app/dungeons/worker/DungeonWorkerClient';
 import { MosaicCanvasService } from './src/app/pixi/mosaicCanvas/MosaicCanvasService';
+import { ExtensionApiPublisher } from './src/api/ExtensionApiPublisher';
+import type { AtlasApi } from './src/api/types/api';
 
 declare const __ATLAS_RELEASE_BUILD__: boolean;
 
@@ -111,6 +113,9 @@ export default class AtlasVTTPlugin extends Plugin {
   public settingsService!: SettingsService;
   /** Created lazily by the first view's ServiceManager and shared by all views. */
   public widgetSyncService: WidgetSyncService | undefined;
+  /** The extension API (`src/api/`): set once storage and the asset index are ready, undefined before and after unload. */
+  public api: AtlasApi | undefined;
+  private extensionApi: ExtensionApiPublisher | undefined;
 
   /** Opened by each view for its scene browser. */
   public globalAssetManager!: GlobalAssetManagerService;
@@ -253,6 +258,9 @@ export default class AtlasVTTPlugin extends Plugin {
     registerStatblockFileMenu(this);
     registerStatblockInitiativeMenu(this);
 
+    this.extensionApi = new ExtensionApiPublisher(this);
+    runInBackground(this.extensionApi.start(), 'Publishing the extension API');
+
     this.app.workspace.onLayoutReady(() => {
       if (this.unloaded) return;
       registerColorSwatchIcons();
@@ -285,6 +293,7 @@ export default class AtlasVTTPlugin extends Plugin {
 
   onunload(): void {
     this.unloaded = true;
+    this.extensionApi?.stop();
     this.changelogService?.destroy();
     void this.settingsService?.saveSettingsNow();
     SystemPresetFiles.release(this.app);
