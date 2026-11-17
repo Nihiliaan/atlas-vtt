@@ -8,6 +8,7 @@ import type { LightZone } from '../../types/lightingTypes';
 import { areaHandlePoint } from '../../vision/polygonArea';
 import { PolygonAreaEditor } from '../areas/PolygonAreaEditor';
 import { lightZoneOverlay } from './LightZoneOverlay';
+import { snapWallCorner, wallSnapGrid } from './wallGridSnap';
 import { snapToWallEnd } from './wallEnds';
 
 export interface LightZoneEditorDeps {
@@ -24,9 +25,10 @@ export interface LightZoneEditorDeps {
 
 /**
  * The lighting tool's zone mode (`PolygonAreaEditor`): light zones drawn corner by corner. Corners
- * snap to wall ends close by (Alt places freely), so a zone drawn along walls ends on them; a new
- * zone starts with the scene's ambient light and opens its popover. It takes input only in zone
- * mode and while its layer shows; the popover is open only then too.
+ * snap to wall ends close by, else to the grid's crossings (Alt places freely), as the walls mode's
+ * corners do, so a zone drawn along walls ends on them; a new zone starts with the scene's ambient
+ * light and opens its popover. It takes input only in zone mode and while its layer shows; the
+ * popover is open only then too.
  */
 export class LightZoneEditor extends PolygonAreaEditor<LightZone> {
   private readonly onSubMode = (mode: WallToolSubMode): void => {
@@ -61,7 +63,7 @@ export class LightZoneEditor extends PolygonAreaEditor<LightZone> {
         },
         // The engine reads a zone's outline from a list of this length: the last corner closes it.
         maxCorners: MAX_ZONE_CORNERS,
-        snap: (point, { altKey }) => (altKey ? point : snapToWallEnd(point, levelObjects(store.getState()).walls, viewport.scale.x)),
+        snap: (point, { altKey }) => (altKey ? point : snapToWallEnd(point, levelObjects(store.getState()).walls, viewport.scale.x) ?? snapWallCorner(wallSnapGrid(store.getState().grid), point)),
       },
     });
     zoneDeps.eventBus.on('wall-submode-changed', this.onSubMode);
