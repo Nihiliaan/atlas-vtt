@@ -52,6 +52,10 @@ function useModeTools(mode: WallToolSubMode, locked: string | null): React.React
     <ChoiceButtons key="shape" kind="choice" locked={locked} choices={ROOM_SHAPES} value={roomTool.shape} onChange={(shape) => setRoomTool({ shape })}
       unavailable={() => (roomTool.action === 'door' ? t('rooms.doorHint') : null)} />,
   ]
+  // Shape walls: the shapes alone, for they draw nothing but walls.
+  if (mode === 'shape-walls') return [
+    <ChoiceButtons key="shape" kind="choice" locked={locked} choices={ROOM_SHAPES} value={roomTool.shape} onChange={(shape) => setRoomTool({ shape })} />,
+  ]
   if (mode === 'explored-memory') return [
     <ChoiceButtons key="action" kind="choice" locked={locked} choices={MEMORY_ACTIONS} value={brush.mode} onChange={(value) => setBrush({ mode: value })} />,
     <ChoiceButtons key="shape" kind="choice" locked={locked} choices={MEMORY_SHAPES} value={brush.shape} onChange={(shape) => setBrush({ shape })} />,

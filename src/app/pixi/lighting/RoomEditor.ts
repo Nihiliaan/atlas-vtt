@@ -7,6 +7,7 @@ import { carvedWalls, filledWalls } from '../../lighting/wallCarving';
 import { wallSpaces } from '../../lighting/wallSpaces';
 import { levelObjects } from '../../levels/levelObjects';
 import type { ViewAtlasStore } from '../../storeFactory';
+import type { RoomToolOptions } from '../../stores/roomsSlice';
 import { ShapeStroke } from '../../tools/shapeStroke';
 import type { WallToolSubMode } from '../../tools/WallTool';
 import type { Point } from '../../types/visionTypes';
@@ -89,9 +90,14 @@ export class RoomEditor {
     return this.overlay.view;
   }
 
-  /** The lighting tool is in its rooms mode: its presses are no one else's. */
+  /** The lighting tool is in its rooms or shape-walls mode: its presses are no one else's. */
   get active(): boolean {
-    return this.subMode === 'rooms';
+    return this.subMode === 'rooms' || this.subMode === 'shape-walls';
+  }
+
+  /** What a stroke does here: the rooms mode's choice, while the shape-walls mode draws walls and nothing else. */
+  private effectiveAction(): RoomToolOptions['action'] {
+    return this.subMode === 'shape-walls' ? 'walls' : this.deps.store.getState().roomTool.action;
   }
 
   /** A shape, a polygon's corners or a door is under way: the presses until it ends are the mode's own. */
@@ -112,7 +118,7 @@ export class RoomEditor {
     if (!this.shown) return false;
     const { roomTool } = this.deps.store.getState();
     const at = this.snapped(point, keys);
-    if (roomTool.action === 'door') {
+    if (this.effectiveAction() === 'door') {
       this.door = { from: at, secret: keys.altKey };
       this.pointer = at;
       this.watchPointer(true);
@@ -230,7 +236,7 @@ export class RoomEditor {
     if (area.length === 0) return;
     const state = this.deps.store.getState();
     const chain = `room_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    if (state.roomTool.action === 'walls') {
+    if (this.effectiveAction() === 'walls') {
       const add = wallsFromShape(area, chain);
       if (add.length === 0) return;
       state.editWalls([], add);

@@ -23,6 +23,7 @@ export const toolbar: Translation = {
   'toolbar.rectangle': 'Прямоугольник',
   'toolbar.drawRooms': 'Рисовать комнаты',
   'toolbar.drawWalls': 'Рисовать стены',
+  'toolbar.shapeWalls': 'Стены фигурами',
   'toolbar.pointToPoint': 'По точкам',
   'toolbar.gmView': 'Вид мастера ({key})',
   'toolbar.sessionView': 'Вид сессии ({key})',

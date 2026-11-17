@@ -2,7 +2,7 @@
 export type WallToolMode = 'point-to-point' | 'freeform';
 
 /** What the lighting tool does with a click. */
-export type WallToolSubMode = 'draw' | 'place-light' | 'light-zone' | 'level-surface' | 'explored-memory' | 'rooms';
+export type WallToolSubMode = 'draw' | 'shape-walls' | 'place-light' | 'light-zone' | 'level-surface' | 'explored-memory' | 'rooms';
 
 /**
  * The lighting tool's choices, held in the view's store: the bar above the toolbar sets them, the

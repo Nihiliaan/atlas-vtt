@@ -26,6 +26,7 @@ export const toolbar = {
   'toolbar.rectangle': 'Rectangle',
   'toolbar.drawRooms': 'Draw rooms',
   'toolbar.drawWalls': 'Draw walls',
+  'toolbar.shapeWalls': 'Shape walls',
   'toolbar.pointToPoint': 'Point to point',
   'toolbar.gmView': 'GM View ({key})',
   'toolbar.sessionView': 'Session View ({key})',

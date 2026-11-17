@@ -22,6 +22,7 @@ export const toolbar: Translation = {
   'toolbar.rectangle': '矩形',
   'toolbar.drawRooms': '画房间',
   'toolbar.drawWalls': '画墙',
+  'toolbar.shapeWalls': '形状画墙',
   'toolbar.pointToPoint': '点到点',
   'toolbar.gmView': '主持人视图（{key}）',
   'toolbar.sessionView': '场面视图（{key}）',
