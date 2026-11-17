@@ -104,7 +104,9 @@ export class WallEditor {
       return true;
     }
     if (settings.mode === 'point-to-point') {
-      this.tool.addVertex(point.x, point.y, shift);
+      // A chain's first corner lands like every later one: on a wall end close by, else on the grid.
+      const at = this.cornerAt(point, alt);
+      this.tool.addVertex(at.x, at.y, shift);
       return true;
     }
     const start = this.vertexAt(point) ?? point;
@@ -206,7 +208,7 @@ export class WallEditor {
 
   /** The chain's next corner, on the wall end close by unless `free`, else on the grid, else where the pointer is. A click on its last corner adds nothing, and one that closes the chain on its first ends it. */
   private placeCorner(point: Point, shift: boolean, free: boolean): void {
-    const at = free ? point : this.wallEndNear(point) ?? snapWallCorner(this.snapGrid, point);
+    const at = this.cornerAt(point, free);
     const chain = this.tool.getCurrentChain();
     const same = (other: Point | undefined): boolean => !!other && other.x === at.x && other.y === at.y;
     if (same(chain[chain.length - 1])) return;
@@ -254,6 +256,11 @@ export class WallEditor {
   /** The map's grid while wall corners snap to it, else null: a gridless map or one with snapping off. */
   private get snapGrid(): ReturnType<typeof wallSnapGrid> {
     return wallSnapGrid(this.store.getState().grid);
+  }
+
+  /** Where a chain's corner lands: freely where `free`, else on the wall end close by, else on the grid. */
+  private cornerAt(point: Point, free: boolean): Point {
+    return free ? point : this.wallEndNear(point) ?? snapWallCorner(this.snapGrid, point);
   }
 
   private vertexAt(point: Point): Point | null {
