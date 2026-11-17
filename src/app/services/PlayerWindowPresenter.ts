@@ -12,6 +12,7 @@ import type { PlayerFrameSource } from './PlayerFrameMirror';
 import { viewportCamera } from './playerFrame';
 import { PlayerWindowService } from './PlayerWindowService';
 import { presentedSceneOf, readPresentedScene, type PresentedScene, type PresentedSceneStore } from './presentedScene';
+import { activePresentationTarget } from './presentationTargets';
 import { rendersOnChange, requestRender, setBeforeRender } from '../pixi/RenderScheduler';
 import { TickerRelay } from '../pixi/tickerRelay';
 import { showNotice } from '../ui/notice';
@@ -80,7 +81,7 @@ export async function presentTab(app: App, view: AtlasView, tabId: string, { ope
     const waiting = PlayerWindowService.openPlayerView(app);
     if (waiting) await restorePlayerWindow(app, waiting);
     // Players who see the scene nowhere get the player window, and so does a GM who asks for it
-    else if (openWindow || !presented.isShownElsewhere()) await openPlayerWindow(app);
+    else if (openWindow || (!presented.isShownElsewhere() && activePresentationTarget() === null)) await openPlayerWindow(app);
   }
   showNotice(t(presentedNotice(presented), { name: presentedName(view, tab) }));
 }

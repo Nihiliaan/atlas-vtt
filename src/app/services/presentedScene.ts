@@ -49,6 +49,8 @@ export function readPresentedScene(value: unknown): PresentedScene | null {
  */
 export class PresentedSceneStore implements PresentedSceneSource {
   private scene: PresentedScene | null;
+  /** Names the current presentation; new for every `set`, never repeated after a reload (kept out of storage). */
+  private presentationId: string | null = null;
   private readonly listeners = new Set<(scene: PresentedScene | null) => void>();
   private readonly elsewhere = new Set<object>();
 
@@ -78,11 +80,18 @@ export class PresentedSceneStore implements PresentedSceneSource {
     return this.elsewhere.size > 0;
   }
 
+  /** The id of the current presentation (`presentationId`); null while nothing is presented. */
+  getPresentationId(): string | null {
+    return this.scene ? this.presentationId : null;
+  }
+
   /** Present `scene`, or nothing for null. Only the presenter calls this. */
   set(scene: PresentedScene | null): void {
     const next = scene ? { tabId: scene.tabId, filePath: scene.filePath, ...(scene.levelId ? { levelId: scene.levelId } : {}) } : null;
-    if (next?.tabId === this.scene?.tabId && next?.filePath === this.scene?.filePath && next?.levelId === this.scene?.levelId) return;
+    const sameScene = next?.tabId === this.scene?.tabId && next?.filePath === this.scene?.filePath && next?.levelId === this.scene?.levelId;
+    if (sameScene && next !== null) return;
     this.scene = next;
+    this.presentationId = next ? crypto.randomUUID() : null;
     this.write(next);
     this.listeners.forEach((listener) => listener(next));
   }
@@ -115,4 +124,9 @@ export function presentedSceneOf(app: DeviceStorage): PresentedSceneStore {
     stores.set(app, store);
   }
   return store;
+}
+
+/** Stops presenting, as the GM's Stop presenting does; players keep the last scene they were shown. */
+export function stopPresenting(app: DeviceStorage): void {
+  presentedSceneOf(app).set(null);
 }

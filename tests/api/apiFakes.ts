@@ -49,41 +49,42 @@ export function fakeServices(app: App): ApiServices {
   };
 }
 
-export interface FakeView extends TrackedMapView { close(): void }
+export interface FakeView extends TrackedMapView { close(): void; readonly app: App }
 
-/** A map view with a real store and tab meta, a 1000 × 500 background and no viewport; `close()` runs what `register` was given. */
-export function fakeView(viewId: string, viewport: CameraViewport | null = null): FakeView {
-  const { app } = createInMemoryApp();
+/** A map view with a real store and tab meta, a 1000 × 500 background and no viewport; `close()` runs what `register` was given. A shared `app` ties several views to one vault. */
+export function fakeView(viewId: string, viewport: CameraViewport | null = null, app?: App): FakeView {
+  const vault = app ? { app } : createInMemoryApp();
   const closers: Array<() => void> = [];
   let closed = false;
   const tabs = createTabMetaStore();
   const tabId = tabs.getState().addTab('maps/a.atlasmap', 'A');
   tabs.getState().setActiveTab(tabId);
   return {
-    viewId, atlasStore: createViewAtlasStore(app, viewId), tabMetaStore: tabs,
+    viewId, app: vault.app, atlasStore: createViewAtlasStore(vault.app, viewId), tabMetaStore: tabs,
     renderer: { getMapImage: () => ({ worldRect: { width: 1000, height: 500 } }), getViewportInstance: () => viewport },
+    getViewType: (): string => 'atlas-vtt',
     get isClosed(): boolean { return closed; },
     register: (callback: () => void): void => { closers.push(callback); },
     close: (): void => { closed = true; for (const callback of closers.splice(0)) callback(); },
   };
 }
 
-/** An app whose workspace holds `views` (open ones only) and reports `active()` as the active view; `layoutChanged()` fires `layout-change`. */
+/** An app whose workspace holds `views` (open ones only) and reports `active()` as the active view; `layoutChanged()` fires `layout-change`. The vault of `views[0]` when they share one, so services and views see the same app. */
 export function workspaceWith(views: FakeView[], active: () => FakeView | null = () => null): { app: App; layoutChanged(): void } {
   let onLayout: () => void = () => undefined;
-  const app = {
-    workspace: {
-      getLeavesOfType: () => views.filter((view) => !view.isClosed).map((view) => ({ view })),
-      getActiveViewOfType: () => active(),
-      on: (_name: string, callback: () => void) => { onLayout = callback; return {}; },
-      offref: () => undefined,
-    },
-  } as unknown as App;
+  const { app } = views[0] ? { app: views[0].app } : createInMemoryApp();
+  (app as unknown as { workspace: object }).workspace = {
+    getLeavesOfType: () => views.filter((view) => !view.isClosed).map((view) => ({ view })),
+    getActiveViewOfType: () => active(),
+    on: (_name: string, callback: () => void) => { onLayout = callback; return {}; },
+    offref: () => undefined,
+    trigger: (): void => undefined,
+  };
   return { app, layoutChanged: () => onLayout() };
 }
 
-/** A started tracker over `views` (fake views are recognised by their store), plus the events it emits to. */
-export function trackerWith(views: FakeView[], active: () => FakeView | null = () => null): { tracker: ViewTracker; events: ApiEvents; layoutChanged(): void } {
+/** A started tracker over `views` (fake views are recognised by their store), plus the app it watches and the events it emits to. */
+export function trackerWith(views: FakeView[], active: () => FakeView | null = () => null): { tracker: ViewTracker; events: ApiEvents; app: App; layoutChanged(): void } {
   const { app, layoutChanged } = workspaceWith(views, active);
   const events = new ApiEvents();
   const tracker = new ViewTracker(app, events, {
@@ -92,7 +93,7 @@ export function trackerWith(views: FakeView[], active: () => FakeView | null = (
     activeView: (workspaceApp) => (workspaceApp.workspace as unknown as { getActiveViewOfType(): unknown }).getActiveViewOfType(),
   });
   tracker.start();
-  return { tracker, events, layoutChanged };
+  return { tracker, events, app, layoutChanged };
 }
 
 /** Marks `view`'s store as holding `maps/a.atlasmap`, loaded. */
