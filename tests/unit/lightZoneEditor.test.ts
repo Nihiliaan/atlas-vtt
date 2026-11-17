@@ -116,6 +116,17 @@ describe('the light zone tool', () => {
     expect(made.zones()[0]!.polygon).toEqual([{ x: 70, y: 70 }, { x: 296, y: 105 }, { x: 210, y: 280 }]);
   });
 
+  it('shows the line\'s end already snapped while a zone is drawn, freely with Alt', () => {
+    const made = setup();
+    made.click(70, 70);
+    const cursorOf = (): { x: number; y: number } | null => (made.editor as unknown as { cursor: { x: number; y: number } | null }).cursor;
+    made.editor.pointerMove({ x: 104, y: 97 }, { altKey: false });
+    // The preview's line ends where the corner will land, on the crossing.
+    expect(cursorOf()).toEqual({ x: 70, y: 70 });
+    made.editor.pointerMove({ x: 104, y: 97 }, { altKey: true });
+    expect(cursorOf()).toEqual({ x: 104, y: 97 });
+  });
+
 
   it(`begins no zone on a map that holds ${MAX_LIGHT_ZONES}, and says so`, () => {
     const made = setup();
