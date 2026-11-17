@@ -35,12 +35,13 @@ function setup(): { editor: RoomEditor; store: ViewAtlasStore; bus: EventEmitter
 
 const keys = { altKey: false, shiftKey: false };
 
-describe('RoomEditor in the shape-walls mode', () => {
+describe('RoomEditor drawing walls as shapes', () => {
   it('draws a shape\'s outline as plain walls, ignoring what the rooms mode\'s action was left as', () => {
     const { editor, store, bus } = setup();
     // Residue from the rooms mode: a door, and the brush that goes with it.
     store.getState().setRoomTool({ action: 'door', shape: 'brush' });
-    bus.emit('wall-submode-changed', 'shape-walls');
+    bus.emit('wall-mode-changed', 'shape');
+    bus.emit('wall-submode-changed', 'draw');
     store.getState().setRoomTool({ shape: 'rectangle' });
     editor.pointerDown({ x: 70, y: 70 }, keys);
     editor.pointerMove({ x: 210, y: 210 }, keys);
@@ -48,6 +49,6 @@ describe('RoomEditor in the shape-walls mode', () => {
     const walls = Object.values(store.getState().objects.walls);
     // Four plain walls of one chain, and no door the residue would have dragged.
     expect(walls).toHaveLength(4);
-    expect(walls.every((wall) => wall.type === 'solid' && wall.chainId?.startsWith('room_'))).toBe(true);
+    expect(walls.every((wall) => wall.type === 'solid' && wall.floor === undefined && wall.chainId?.startsWith('room_'))).toBe(true);
   });
 });

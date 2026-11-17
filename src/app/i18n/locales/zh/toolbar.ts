@@ -23,6 +23,7 @@ export const toolbar: Translation = {
   'toolbar.drawRooms': '画房间',
   'toolbar.drawWalls': '画墙',
   'toolbar.shapeWalls': '形状画墙',
+  'toolbar.shapeWallsTip': '把形状轮廓画成普通墙体，与手绘的墙一样：已有的房间不受影响。按住 Shift 吸附到格点',
   'toolbar.pointToPoint': '点到点',
   'toolbar.gmView': '主持人视图（{key}）',
   'toolbar.sessionView': '场面视图（{key}）',

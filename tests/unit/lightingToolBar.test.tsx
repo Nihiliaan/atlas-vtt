@@ -50,7 +50,7 @@ const names = (bar: HTMLElement): string[] => within(bar).getAllByRole('button')
 const button = (name: string): HTMLElement => screen.getByRole('button', { name });
 const pressed = (name: string): boolean => button(name).getAttribute('aria-pressed') === 'true';
 const inert = (name: string): boolean => button(name).getAttribute('aria-disabled') === 'true';
-const MODES = ['Draw rooms', 'Draw walls', 'Shape walls', 'Place lights', 'Light zones', 'Openings', 'Explored memory'];
+const MODES = ['Draw rooms', 'Draw walls', 'Place lights', 'Light zones', 'Openings', 'Explored memory'];
 
 describe('LightingToolBar', () => {
   it('shows while the lighting tool is chosen, and not while the toolbar is arranged or in the players\' view', async () => {
@@ -92,10 +92,11 @@ describe('LightingToolBar', () => {
     expect(store.getState().lightingTool.mode).toBe('rooms');
     expect(names(toolsBar('Draw rooms'))).toEqual(['Carve', 'Fill in', 'Door', 'Rectangle', 'Points', 'Lasso', 'Brush']);
     fireEvent.click(button('Draw walls'));
-    expect(names(await toolsOf('Draw walls'))).toEqual(['Point to point', 'Freehand']);
+    expect(names(await toolsOf('Draw walls'))).toEqual(['Point to point', 'Freehand', 'Shape walls']);
     expect(names(modesBar())).toEqual(MODES);
+    // Shapes are a way of drawing walls: chosen, they bring the shapes beside the ways.
     fireEvent.click(button('Shape walls'));
-    expect(names(await toolsOf('Shape walls'))).toEqual(['Rectangle', 'Points', 'Lasso', 'Brush']);
+    expect(names(toolsBar('Draw walls'))).toEqual(['Point to point', 'Freehand', 'Shape walls', 'Rectangle', 'Points', 'Lasso', 'Brush']);
     expect(names(modesBar())).toEqual(MODES);
     fireEvent.click(button('Explored memory'));
     expect(names(await toolsOf('Explored memory'))).toEqual(['Reveal', 'Forget', 'Brush', 'Lasso', 'Rectangle']);

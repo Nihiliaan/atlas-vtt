@@ -85,6 +85,15 @@ export class RoomOverlay {
     }
   }
 
+  /** Lets go of the darkening, as the shape way of drawing walls shows the map plain, like the walls mode does. */
+  clearShade(): void {
+    if (this.shaded) {
+      this.rock.clear();
+      this.floor.clear();
+      this.shaded = null;
+    }
+  }
+
   /** Draws the shape under way, or clears it. */
   draw(shape: RoomPreview | null): void {
     if (this.view.destroyed) return;

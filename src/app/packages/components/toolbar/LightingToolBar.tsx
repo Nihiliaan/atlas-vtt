@@ -45,16 +45,14 @@ function useModeTools(mode: WallToolSubMode, locked: string | null): React.React
 
   if (mode === 'draw') return [
     <ChoiceButtons key="draw" kind="choice" locked={locked} choices={DRAW_MODES} value={drawMode} onChange={(value) => setLightingTool({ drawMode: value })} />,
+    // The shapes joined the drawing ways: chosen, they bring their own bar, for they draw nothing but walls.
+    ...(drawMode === 'shape' ? [<ChoiceButtons key="shape" kind="choice" locked={locked} choices={ROOM_SHAPES} value={roomTool.shape} onChange={(shape) => setRoomTool({ shape })} />] : []),
   ]
   if (mode === 'rooms') return [
     <ChoiceButtons key="action" kind="choice" locked={locked} choices={ROOM_ACTIONS} value={roomTool.action} onChange={(action) => setRoomTool({ action })} />,
     // A door is dragged across an opening and has no shape: the shapes stay, disabled, so the bar keeps its width.
     <ChoiceButtons key="shape" kind="choice" locked={locked} choices={ROOM_SHAPES} value={roomTool.shape} onChange={(shape) => setRoomTool({ shape })}
       unavailable={() => (roomTool.action === 'door' ? t('rooms.doorHint') : null)} />,
-  ]
-  // Shape walls: the shapes alone, for they draw nothing but walls.
-  if (mode === 'shape-walls') return [
-    <ChoiceButtons key="shape" kind="choice" locked={locked} choices={ROOM_SHAPES} value={roomTool.shape} onChange={(shape) => setRoomTool({ shape })} />,
   ]
   if (mode === 'explored-memory') return [
     <ChoiceButtons key="action" kind="choice" locked={locked} choices={MEMORY_ACTIONS} value={brush.mode} onChange={(value) => setBrush({ mode: value })} />,

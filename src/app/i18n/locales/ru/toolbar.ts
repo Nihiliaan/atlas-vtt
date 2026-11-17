@@ -24,6 +24,7 @@ export const toolbar: Translation = {
   'toolbar.drawRooms': 'Рисовать комнаты',
   'toolbar.drawWalls': 'Рисовать стены',
   'toolbar.shapeWalls': 'Стены фигурами',
+  'toolbar.shapeWallsTip': 'Рисовать контур фигуры как обычные стены, как стены от руки: комнаты, которые уже есть, не меняются. Держите Shift, чтобы привязывать углы к сетке',
   'toolbar.pointToPoint': 'По точкам',
   'toolbar.gmView': 'Вид мастера ({key})',
   'toolbar.sessionView': 'Вид сессии ({key})',

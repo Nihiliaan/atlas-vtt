@@ -9,7 +9,7 @@ import { levelObjects } from '../../levels/levelObjects';
 import type { ViewAtlasStore } from '../../storeFactory';
 import type { RoomToolOptions } from '../../stores/roomsSlice';
 import { ShapeStroke } from '../../tools/shapeStroke';
-import type { WallToolSubMode } from '../../tools/WallTool';
+import type { WallToolMode, WallToolSubMode } from '../../tools/WallTool';
 import type { Point } from '../../types/visionTypes';
 import type { MapBounds } from '../../vision/visibility';
 import { wallList } from '../../vision/wallList';
@@ -46,6 +46,8 @@ export class RoomEditor {
   private readonly overlay: RoomOverlay;
   private readonly stroke = new ShapeStroke();
   private subMode: WallToolSubMode = 'draw';
+  /** How the draw mode draws walls: its shape way is this editor's, drawing nothing but walls. */
+  private drawMode: WallToolMode = 'point-to-point';
   /** Corners of a polygon being placed. */
   private draft: Point[] = [];
   private pointer: Point | null = null;
@@ -68,11 +70,21 @@ export class RoomEditor {
       deps.onActiveChange();
       this.draw();
     };
+    const onMode = (mode: WallToolMode): void => {
+      const was = this.active;
+      this.drawMode = mode;
+      if (was === this.active) return;
+      if (!this.active) this.stop();
+      deps.onActiveChange();
+      this.draw();
+    };
     const redraw = (): void => this.draw();
     eventBus.on('wall-submode-changed', onSubMode);
+    eventBus.on('wall-mode-changed', onMode);
     viewport.on('zoomed', redraw);
     this.cleanups.push(
       () => eventBus.off('wall-submode-changed', onSubMode),
+      () => eventBus.off('wall-mode-changed', onMode),
       () => viewport.off('zoomed', redraw),
       store.subscribe((state, previous) => {
         // A wall's end dragged in this mode changes the walls at every step: the rock follows once they rest.
@@ -90,14 +102,19 @@ export class RoomEditor {
     return this.overlay.view;
   }
 
-  /** The lighting tool is in its rooms or shape-walls mode: its presses are no one else's. */
+  /** The lighting tool is in its rooms mode, or drawing walls as shapes: its presses are no one else's. */
   get active(): boolean {
-    return this.subMode === 'rooms' || this.subMode === 'shape-walls';
+    return this.subMode === 'rooms' || (this.subMode === 'draw' && this.drawMode === 'shape');
   }
 
-  /** What a stroke does here: the rooms mode's choice, while the shape-walls mode draws walls and nothing else. */
+  /** What a stroke does here: the rooms mode's choice, while the shape way of drawing walls draws walls and nothing else. */
   private effectiveAction(): RoomToolOptions['action'] {
-    return this.subMode === 'shape-walls' ? 'walls' : this.deps.store.getState().roomTool.action;
+    return this.subMode === 'draw' && this.drawMode === 'shape' ? 'walls' : this.deps.store.getState().roomTool.action;
+  }
+
+  /** The shape way of drawing walls: the map shows plain, as the walls mode shows it, with no rock darkened. */
+  private get drawingWallsAsShapes(): boolean {
+    return this.subMode === 'draw' && this.drawMode === 'shape';
   }
 
   /** A shape, a polygon's corners or a door is under way: the presses until it ends are the mode's own. */
@@ -125,7 +142,7 @@ export class RoomEditor {
       this.draw();
       return true;
     }
-    this.filling = (roomTool.action === 'fill') !== keys.altKey;
+    this.filling = (this.effectiveAction() === 'fill') !== keys.altKey;
     if (roomTool.shape === 'polygon') {
       if (closesDraft(this.draft, point, this.zoom())) this.closeDraft();
       else this.draft.push(at);
@@ -142,7 +159,7 @@ export class RoomEditor {
   pointerMove(point: Point, keys: RoomKeys): void {
     if (!this.shown) return;
     this.pointer = this.stroke.mode === 'brush' && this.stroke.active ? point : this.snapped(point, keys);
-    if (!this.stroke.active && this.draft.length === 0) this.filling = (this.deps.store.getState().roomTool.action === 'fill') !== keys.altKey;
+    if (!this.stroke.active && this.draft.length === 0) this.filling = (this.effectiveAction() === 'fill') !== keys.altKey;
     if (this.stroke.active) this.stroke.extend(this.stroke.mode === 'rectangle' ? this.pointer : point);
     this.draw();
   }
@@ -268,11 +285,13 @@ export class RoomEditor {
     this.shadeTimer = win.setTimeout(() => this.shadeNow(true), SHADE_REST_MS);
   }
 
-  /** Drops a darkening that waits, and with `draw` darkens the rock for the walls as they are. */
+  /** Drops a darkening that waits, and with `draw` darkens the rock for the walls as they are — never in the shape way of drawing walls, which shows the map plain. */
   private shadeNow(draw: boolean): void {
     if (this.shadeTimer !== null) this.deps.canvas.ownerDocument.defaultView?.clearTimeout(this.shadeTimer);
     this.shadeTimer = null;
-    if (draw) this.overlay.drawShade();
+    if (!draw) return;
+    if (this.drawingWallsAsShapes) this.overlay.clearShade();
+    else this.overlay.drawShade();
   }
 
   private zoom(): number {
