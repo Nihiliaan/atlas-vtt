@@ -572,8 +572,8 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
           // Token settings
           tokenSettings: { ...DEFAULT_TOKEN_SETTINGS },
           
-          // Per-store persistence control (not persisted)
-          persistenceEnabled: true,
+          // Per-store persistence control (not persisted); a remote view is never saved anywhere.
+          persistenceEnabled: !isRemoteView,
           setPersistenceEnabled: (enabled) => set((draft) => {
             draft.persistenceEnabled = enabled;
           }),
