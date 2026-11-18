@@ -2,6 +2,7 @@ import type { Plugin } from 'obsidian';
 import type { AtlasCapability, Disposer, ViewId } from './common';
 import type { LightingApi } from './lighting';
 import type { PresentationApi } from './presentation';
+import type { UiApi } from './ui';
 import type { RemoteViewsApi } from './remoteViews';
 import type { RulesApi } from './rules';
 import type { TokensApi } from './tokens';

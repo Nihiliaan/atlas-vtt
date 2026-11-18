@@ -1,0 +1,38 @@
+// What extensions add to Atlas's UI: the toolbar items' cluster in the bottom row's end slot, and
+// a mark on a toolbar button (a dot, or a count). Imported inside the `.atlas-vtt-plugin` scope of
+// styles/main.scss.
+
+@use '../../../styles/tokens' as *;
+@use '../../../styles/mixins' as *;
+
+$ext-badge-size: 16px;
+
+.atlas-extension-toolbar-items {
+  display: flex;
+  align-items: center;
+  gap: $spacing-s;
+}
+
+.atlas-extension-toolbar-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+// A pill: fixed height, and it widens with the count, hence the inline padding only.
+.atlas-extension-toolbar-item__badge {
+  position: absolute;
+  top: 0;
+  right: -$spacing-xs;
+  min-width: $ext-badge-size;
+  height: $ext-badge-size;
+  padding: 0 $spacing-xs;
+  border-radius: $radius-full;
+  background: var(--color-green);
+  color: var(--text-on-accent);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: $ext-badge-size;
+  text-align: center;
+  pointer-events: none;
+}

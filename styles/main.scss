@@ -197,6 +197,8 @@ body.theme-light {
   @import '../src/app/ui/text-input-dialog.scss';
   @import '../src/app/pixi/annotations/text-field.scss';
   @import '../src/app/packages/components/shared/DiceTextInput';
+  @import '../src/app/extensions/extension-panels.scss';
+  @import '../src/app/extensions/extension-slots.scss';
 
 
   // UI container styles

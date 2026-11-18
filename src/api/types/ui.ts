@@ -1,0 +1,128 @@
+import type { Disposer, ViewId } from './common';
+import type { TokenEntity } from './records';
+
+/** What a slot callback is told about the view it is drawn or run in. */
+export interface ViewContext {
+  viewId: ViewId;
+  kind: 'map' | 'remote';
+  /** True in a view players look at (a remote view, or the player window); false in the GM's own map views. */
+  isPlayerView: boolean;
+}
+
+/** What `ToolbarItem.isVisible` is told: the view, and for a remote view whether the asking extension opened it. */
+export interface ToolbarItemContext extends ViewContext {
+  /** True in a remote view this extension opened (`remoteViews.open`); false in any other view. */
+  ownRemote: boolean;
+}
+
+export interface MenuItem {
+  label: string;
+  /** Lucide name */
+  icon?: string;
+  onClick?(): void;
+  /** A submenu finds itself again by its label when it is read anew: give the submenus among one menu's items distinct labels. */
+  submenu?: MenuItem[];
+  checked?: boolean;
+  disabled?: boolean;
+}
+
+export interface ToolbarItem {
+  /** Unique among this extension's toolbar items. */
+  id: string;
+  /** Lucide name */
+  icon: string;
+  label: string;
+  /** Shown beside the label in "More tools" only; Atlas binds no hotkey for it. */
+  shortcut?: string;
+  /**
+   * Its place among extensions' items, which sit together after Atlas's dice button: a higher priority sits further
+   * left. Default 50.
+   */
+  priority?: number;
+  /** Default ['map']. */
+  views?: ReadonlyArray<'map' | 'remote'>;
+  /**
+   * Whether the item shows in this view, among the `views` it is for; left out, it always shows. Only `true` shows it.
+   * Read again after `ui.invalidate()`. A predicate that throws hides the item, and the failure is logged once.
+   */
+  isVisible?(ctx: ToolbarItemContext): boolean;
+  /** Draws the button as the one in use, and keeps it in the bar rather than in "More tools". */
+  isActive?(ctx: ViewContext): boolean;
+  /** A dot (`true`) or a count on the button; `null` shows nothing. */
+  badge?(ctx: ViewContext): string | number | true | null;
+  onClick(ctx: ViewContext): void;
+}
+
+export interface PaletteCommand {
+  /** Unique within its section. */
+  id: string;
+  /** Lucide name */
+  icon: string;
+  label: string;
+  keywords?: string[];
+  run(): void;
+}
+
+export interface PaletteSection {
+  /** Unique among this extension's sections. */
+  id: string;
+  title: string;
+  /** Read again each time the palette draws and after `invalidate()`. */
+  commands(ctx: ViewContext): PaletteCommand[];
+}
+
+export interface DashboardTile {
+  /** Unique among this extension's tiles. */
+  id: string;
+  /** Lucide name */
+  icon: string;
+  title: string;
+  description: string;
+  onClick(): void;
+}
+
+/** What a token menu provider is told: the view, the token, and its kind (`tokenKind`, since `kind` is the view's). */
+export type TokenMenuContext = ViewContext & { tokenId: string; tokenKind: TokenEntity['kind'] };
+
+export interface PanelSpec {
+  /** Unique among this extension's panels. */
+  id: string;
+  title: string;
+  /** Runs when the panel opens in a view; the returned disposer runs when it closes, its view closes, or the panel is disposed. */
+  mount(container: HTMLElement, ctx: ViewContext): Disposer;
+}
+
+export interface PanelHandle {
+  /** Opens the panel in `viewId`, default the active map view; does nothing when there is none. */
+  open(viewId?: ViewId): void;
+  /** Closes the panel in `viewId`, or in every view when none is given. */
+  close(viewId?: ViewId): void;
+  /** Opens the panel in `viewId` (default the active map view) when it is closed there, else closes it; does nothing for no view. */
+  toggle(viewId?: ViewId): void;
+  /** Whether the panel is open in `viewId` (default the active map view); false for no view or once disposed. */
+  isOpen(viewId?: ViewId): boolean;
+  /** Closes the panel in every view and removes it; calling it again does nothing. */
+  dispose(): void;
+}
+
+/**
+ * Every `add*` reads the fields it needs once and keeps its own frozen copy; methods are called on the object given, so
+ * a class instance works. It throws, naming the call and the field, for a malformed item or an id this extension already
+ * registered in that slot. What it adds is removed by the returned disposer or when this extension unloads.
+ */
+export interface UiApi {
+  /** A button in the map's toolbar, after Atlas's dice; `id`, `icon` and `label` must be non-empty and `onClick` a function. */
+  addToolbarItem(item: ToolbarItem): Disposer;
+  /** A section of the command palette, after Atlas's own; `id` and `title` must be non-empty and `commands` a function. */
+  addPaletteSection(section: PaletteSection): Disposer;
+  /** A tile on the dashboard; `id`, `icon` and `title` must be non-empty, `description` a string and `onClick` a function. */
+  addDashboardTile(tile: DashboardTile): Disposer;
+  /** The map's "More options" menu. */
+  addViewMenuItems(provider: (ctx: ViewContext) => MenuItem[]): Disposer;
+  /** A token's context menu (GM views only); `tokenKind` lets a provider act on characters only. */
+  addTokenMenuItems(provider: (ctx: TokenMenuContext) => MenuItem[]): Disposer;
+  /** A floating panel in Atlas's panel style; the extension renders into `container` with its own React. */
+  addPanel(panel: PanelSpec): PanelHandle;
+  /** Re-reads `isVisible`, `isActive`, `badge`, palette commands and menu providers now. */
+  invalidate(): void;
+}
