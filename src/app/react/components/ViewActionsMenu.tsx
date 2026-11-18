@@ -6,6 +6,8 @@ import { openContextMenuGlobal, type ContextMenuEntry } from '../root/ContextMen
 import { LabelTooltip } from '../../packages/components/primitives/tooltip';
 import { t } from '../../i18n';
 import { showNotice } from '../../ui/notice';
+import { extensionViewMenuEntries } from '../../extensions/menuEntries';
+import { useViewStoreHook } from '../ViewStoreContext';
 
 interface ViewActionsMenuProps {
   app: App;
@@ -14,6 +16,7 @@ interface ViewActionsMenuProps {
 
 export const ViewActionsMenu: React.FC<ViewActionsMenuProps> = ({ app, filePath }) => {
   const [isVisible, setIsVisible] = useState(false);
+  const atlasStore = useViewStoreHook();
 
   useEffect(() => {
     // mount tracking (no-op)
@@ -74,6 +77,12 @@ export const ViewActionsMenu: React.FC<ViewActionsMenuProps> = ({ app, filePath 
           },
         },
       );
+    }
+
+    // The extensions' part of the menu, after Atlas's own entries.
+    const atlasView = (activeLeaf.view as { viewId?: string; getViewType?: () => string } | null);
+    if (atlasView?.viewId && typeof atlasView.getViewType === 'function') {
+      entries.push(...extensionViewMenuEntries(atlasView as never, atlasStore));
     }
 
     entries.push(

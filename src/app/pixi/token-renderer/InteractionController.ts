@@ -52,6 +52,7 @@ import { SelectionResourceEditing } from '../selectionResourceEditor';
 import { holdTokens } from '../../lighting/sightOnDrop';
 import { dropTokensOnStairs, type StairsMenuPlace } from './stairsDrop';
 import { mayDragInRemoteView, REMOTE_DRAG_CANCEL, REMOTE_TOKEN_DROPPED, remoteDropPoint } from '../../remote-view/remoteDrag';
+import { extensionTokenMenuEntries } from '../../extensions/menuEntries';
 import type { TokenPreviewAnchor } from '../../services/NotePreviewUIManager';
 import type { ArtFloors } from '../../levels/levelSurfaces';
 import { t } from '../../i18n';
@@ -84,6 +85,7 @@ export class InteractionController implements ITokenInteractionController {
   private eventBus: EventEmitter;
   private obsApp: App;
   public isPlayerView: boolean;
+  private viewId: string;
   
   // Condition definitions provider — wired by PixiRendererOrchestrator
   public conditionDefsProvider: (() => ConditionDefinition[]) | null = null;
@@ -131,8 +133,10 @@ export class InteractionController implements ITokenInteractionController {
     gridSystem: GridSystem,
     eventBus: EventEmitter,
     obsApp: App,
-    isPlayerView: boolean = false
+    isPlayerView: boolean = false,
+    viewId: string = ''
   ) {
+    this.viewId = viewId;
     this.viewport = viewport;
     this.store = store;
     this.gridSystem = gridSystem;
@@ -819,6 +823,7 @@ export class InteractionController implements ITokenInteractionController {
       render: () => this.renderDestructiveRow(shownTargets),
     });
 
+    if (!this.isPlayerView) entries.push(...extensionTokenMenuEntries(this.viewId, this.store, this.isPlayerView, token.id, token.kind));
     openContextMenuGlobal(entries, { x: e.clientX, y: e.clientY });
   }
 

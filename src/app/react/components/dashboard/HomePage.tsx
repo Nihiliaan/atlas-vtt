@@ -15,6 +15,7 @@ import type { CampaignParties } from './useCampaignParties';
 import type { RecentScene } from './useRecentScenes';
 import { GameIcon } from '../GameIcon';
 import { DASHBOARD_ICON_PATHS } from '../../../types/dashboardIconPaths';
+import { ExtensionDashboardTiles } from '../../../extensions/ExtensionDashboardTiles';
 
 export interface HomePageProps {
   app: App;
@@ -61,6 +62,7 @@ export function HomePage(props: HomePageProps): React.JSX.Element {
               <GameIcon path={DASHBOARD_ICON_PATHS['open-chest']} />
               <span>{t('dashboard.assets')}</span>
             </Button>
+            <ExtensionDashboardTiles />
             <Button variant="ghost" className="dashboard-topbar__action" onClick={onCreateMap}>
               <GameIcon path={DASHBOARD_ICON_PATHS['quill-ink']} />
               <span>{t('dashboard.createScene')}</span>

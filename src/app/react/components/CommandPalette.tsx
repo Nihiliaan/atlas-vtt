@@ -35,6 +35,7 @@ import { CoinIcon } from './CoinIcon';
 import { useStore } from 'zustand';
 import { useAtlasStore, useViewStoreHook } from '../ViewStoreContext';
 import { useAtlasUI } from '../root/AtlasUIContext';
+import { extensionPaletteCommands } from '../../extensions/menuEntries';
 import { PlayerWindowService } from '../../services/PlayerWindowService';
 import { openPlayerWindow, presentActiveTab } from '../../services/PlayerWindowPresenter';
 import { playerWindowStore } from '../../stores/playerWindowStore';
@@ -510,6 +511,7 @@ export function CommandPalette({ isOpen, onClose, toolbarRef, onCustomizeToolbar
       ],
     },
     ...(onCustomizeToolbar ? [customizeToolbarCommand(() => onCustomizeToolbar(choosingByKeyboard.current), onClose)] : []),
+    ...(view && store ? extensionPaletteCommands(view, store) : []),
   ];
 
   // Derive rows from current state so open-menu toggles stay in sync.

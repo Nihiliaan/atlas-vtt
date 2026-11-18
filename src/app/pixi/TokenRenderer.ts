@@ -251,7 +251,8 @@ export class TokenRenderer {
       this.gridSystem, 
       this.eventBus,
       this.obsApp,
-      isPlayerView
+      isPlayerView,
+      this.viewId
     );
     
     // Set up interaction controller callbacks
