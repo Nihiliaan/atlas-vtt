@@ -2,6 +2,7 @@ import React from 'react';
 import { icons } from 'lucide-react';
 import type { ToolbarItem } from '../../api/types/ui';
 import { ToolButton } from '../packages/components/primitives/ToolButton';
+import { TooltipProvider } from '../packages/components/primitives/tooltip';
 import { useAtlasUI } from '../react/root/AtlasUIContext';
 import { useViewStoreHook } from '../react/ViewStoreContext';
 import { safely } from './SlotRegistry';
@@ -18,11 +19,13 @@ export function ExtensionToolbarItems(): React.ReactElement | null {
   const entries = useSlot(toolbarSlot);
   if (entries.length === 0) return null;
   return (
-    <div className="atlas-extension-toolbar-items">
-      {entries.map(({ owner, item }) => (
-        <ExtensionToolbarButton key={`${owner}:${item.id}`} owner={owner} item={item} />
-      ))}
-    </div>
+    <TooltipProvider delayDuration={300}>
+      <div className="atlas-extension-toolbar-items">
+        {entries.map(({ owner, item }) => (
+          <ExtensionToolbarButton key={`${owner}:${item.id}`} owner={owner} item={item} />
+        ))}
+      </div>
+    </TooltipProvider>
   );
 }
 
