@@ -77,7 +77,7 @@ export class AtlasView extends FileView {
    * view state `level`: a generated dungeon opens on its entry floor); taken by the next load.
    */
   private openingLevel: string | null = null;
-  private plugin: AtlasVTTPlugin | undefined;
+  protected plugin: AtlasVTTPlugin | undefined;
   private stopResizeObserver: (() => void) | null = null;
   /** Stops showing players the presented scene from this view once it loads it (`followPresentedScene`). */
   private stopFollowingPresentedScene: (() => void) | null = null;

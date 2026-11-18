@@ -107,6 +107,8 @@ import { ExtensionApiPublisher } from './src/api/ExtensionApiPublisher';
 import type { AtlasApi } from './src/api/types/api';
 import { REMOTE_VIEW_TYPE } from './src/app/remote-view/remoteViewType';
 import { RemoteMapView } from './src/app/remote-view/RemoteMapView';
+import type { RemoteImageLoader } from './src/app/remote-view/RemoteMapBackdrop';
+import { Texture } from 'pixi.js';
 
 declare const __ATLAS_RELEASE_BUILD__: boolean;
 
@@ -118,6 +120,16 @@ export default class AtlasVTTPlugin extends Plugin {
   /** The extension API (`src/api/`): set once storage and the asset index are ready, undefined before and after unload. */
   public api: AtlasApi | undefined;
   private extensionApi: ExtensionApiPublisher | undefined;
+  /**
+   * Loads the remote scenes' images: the session's own bytes, carried as `blob:` object URLs that
+   * an `<img>` element reads in this window (`requestUrl` cannot). The plugin layer owns the network.
+   */
+  public loadRemoteImage: RemoteImageLoader = (url) => new Promise((resolve, reject) => {
+    const image = new Image();
+    image.addEventListener('load', () => resolve({ bitmap: image, texture: Texture.from(image) }));
+    image.addEventListener('error', () => reject(new Error(`The remote scene's image could not be loaded (${url.slice(0, 40)}…).`)));
+    image.src = url;
+  });
 
   /** Opened by each view for its scene browser. */
   public globalAssetManager!: GlobalAssetManagerService;

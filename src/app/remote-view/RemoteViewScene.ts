@@ -1,16 +1,18 @@
 /**
- * What a remote view shows of its owner's feed: the scene in its store (`RemoteSceneApplier`) and
- * the player's part (`setPlayer`): which tokens move, the measurement, the badges, the bars. A
- * part equal by value to the one shown keeps its object. The scene's background image and grid are
- * drawn once a backdrop feeds them to the renderer (the tile pipeline reads vault files; URL
- * sources are a follow-up).
+ * What a remote view shows of its owner's feed: the scene in its store (`RemoteSceneApplier`),
+ * its background image (`RemoteMapBackdrop`, a `MosaicCanvasView` the renderer's grid and token
+ * renderers stand on), and the player's part (`setPlayer`): which tokens move, the measurement,
+ * the badges, the bars. A part equal by value to the one shown keeps its object.
  */
 import type { App } from 'obsidian';
 import type { RemoteSceneInput } from '../../api/types/remoteViews';
+import type { PixiRendererOrchestrator } from '../PixiRendererOrchestrator';
 import type { ResourceValue } from '../resources/resourceTypes';
 import { PlayerInitiativePanel } from '../services/PlayerInitiativePanel';
 import { SettingsService } from '../services/SettingsService';
 import type { ViewAtlasStore } from '../storeFactory';
+import { toGridOptions } from '../grid/gridStateOptions';
+import { RemoteMapBackdrop, type RemoteImageLoader } from './RemoteMapBackdrop';
 import { checkedPlayer, checkedScene } from './remoteInput';
 import { RemoteSceneApplier } from './RemoteSceneApplier';
 import { updateRemoteView, type RemoteViewState } from './remoteViewState';
@@ -26,15 +28,20 @@ export interface RemoteSceneHost {
   readonly viewId: string;
   readonly atlasStore: ViewAtlasStore;
   readonly containerEl: HTMLElement;
+  readonly renderer: PixiRendererOrchestrator | null;
+  /** The plugin's image loader (`main.ts` owns the network: the scenes carry `blob:` URLs). */
+  readonly loadImage: RemoteImageLoader;
 }
 
 export class RemoteViewScene {
   private readonly applier: RemoteSceneApplier;
+  private readonly backdrop: RemoteMapBackdrop;
   private readonly initiative: PlayerInitiativePanel | null;
   private background: RemoteSceneInput['background'] | null = null;
 
   constructor(private readonly host: RemoteSceneHost) {
     this.applier = new RemoteSceneApplier(host.atlasStore, `remote:${host.viewId}`, (tokenId) => this.draggedTo(tokenId));
+    this.backdrop = new RemoteMapBackdrop(host.loadImage);
     // The read-only initiative list reads the player's own switches for its layout; it shows what arrives.
     const settings = settingsOf(host.app);
     this.initiative = settings ? new PlayerInitiativePanel(host.app, settings) : null;
@@ -50,6 +57,7 @@ export class RemoteViewScene {
       throw new Error(`[Atlas API] RemoteView.setScene: a record could not be copied (${error instanceof Error ? error.message : String(error)}).`);
     }
     this.background = scene ? { ...scene.background } : null;
+    this.showBackdrop();
     // The applier's verdict, counted once on its own copy of the fog.
     const fogTooLarge = scene !== null && this.applier.fogTooLarge;
     if (this.host.atlasStore.getState().remoteView?.fogTooLarge !== fogTooLarge) updateRemoteView(this.host.atlasStore, { fogTooLarge });
@@ -101,6 +109,14 @@ export class RemoteViewScene {
     if (!state.isDragging || !state.selectedIds.includes(tokenId)) return null;
     const token = Object.hasOwn(state.objects.tokens, tokenId) ? state.objects.tokens[tokenId] : undefined;
     return token ? { x: token.x, y: token.y } : null;
+  }
+
+  /** Shows the scene's background, and starts (or updates) the grid and with it the token renderers. */
+  private showBackdrop(): void {
+    void this.backdrop.show(this.background);
+    const renderer = this.host.renderer;
+    const grid = this.host.atlasStore.getState().grid;
+    if (renderer && grid) renderer.initRemoteGrid(this.backdrop, toGridOptions(grid));
   }
 }
 

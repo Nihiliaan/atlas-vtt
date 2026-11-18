@@ -90,7 +90,8 @@ export class RemoteViewHandle implements RemoteViewOwner {
   private start(remote: RemoteMapView): void {
     this.view = remote;
     const scene = new RemoteViewScene({
-      app: remote.app, viewId: remote.viewId, atlasStore: remote.atlasStore, containerEl: remote.containerEl,
+      app: remote.app, viewId: remote.viewId, atlasStore: remote.atlasStore, containerEl: remote.containerEl, renderer: remote.renderer,
+      loadImage: remote.loadImage,
     });
     this.scene = scene;
     this.motion = new RemoteViewMotion({

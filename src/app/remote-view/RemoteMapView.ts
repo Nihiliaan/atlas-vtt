@@ -10,6 +10,7 @@ import type AtlasVTTPlugin from '../../../main';
 import { AtlasView } from '../atlas-view';
 import type { ServiceManager } from '../services/ServiceManager';
 import { observeResize } from '../utils/observeResize';
+import type { RemoteImageLoader } from './RemoteMapBackdrop';
 import { REMOTE_VIEW_TYPE } from './remoteViewType';
 import { takeRemoteOwner, type RemoteViewOwner } from './remoteOwners';
 
@@ -25,9 +26,15 @@ export class RemoteMapView extends AtlasView {
     this.navigation = false;
   }
 
-  /** What the owning handle reads of the view: the store, the renderer, the event bus. */
+  /** What the owning handle reads of the view: the store, the renderer, the event bus, the plugin's image loader. */
   public get serviceManager(): ServiceManager {
     return this._serviceManager;
+  }
+
+  /** The plugin's image loader (`main.ts` owns the network: the fed scenes carry `blob:` URLs). */
+  public get loadImage(): RemoteImageLoader {
+    // registerView always passes the plugin, and the loader field is defined at its construction.
+    return this.plugin?.loadRemoteImage as RemoteImageLoader;
   }
 
   getViewType(): string {

@@ -68,7 +68,7 @@ import type { ShownRollToken } from './services/playerRollSource';
 import { t } from './i18n';
 import { showNotice } from './ui/notice';
 import type { MosaicCanvas } from './pixi/mosaicCanvas/MosaicCanvas';
-import type { MosaicCanvasChange } from './pixi/mosaicCanvas/mosaicCanvasView';
+import type { MosaicCanvasChange, MosaicCanvasView } from './pixi/mosaicCanvas/mosaicCanvasView';
 import type { TesseraView } from './pixi/mosaicCanvas/levelOfDetail';
 import { frameView } from './services/playerFrameDemand';
 import { MapController } from './MapController';
@@ -142,6 +142,8 @@ export class PixiRendererOrchestrator { // Renamed class
   private gridSystem?: GridSystem; // Instance of GridSystem
   /** The view's map image, owned here once the first load hands it over. */
   private mapImage: MosaicCanvas | null = null;
+  /** The remote view's fed map layer went under the viewport once (`initRemoteGrid`). */
+  private remoteMapAdded = false;
   private stopFollowingMapImage: (() => void) | null = null;
   /** The stretch of the map the zoom range was last fitted to. */
   private zoomFittedStretch: MapStretch = NO_STRETCH;
@@ -546,7 +548,24 @@ export class PixiRendererOrchestrator { // Renamed class
     this._initGridInternal(options, mapImage);
   }
 
-  private _initGridInternal(options: GridOptions, mapImage: MosaicCanvas): void {
+  /**
+   * The remote view's grid start (`src/app/remote-view/`): the fed scene brings its own
+   * `MosaicCanvasView` and has no vault map file, so `setMapImage`'s follows (the store's
+   * background, the stretch, the liquids and the video) do not apply — the store's scene is
+   * written by the extension, and the map layer goes under the viewport directly.
+   */
+  public initRemoteGrid(map: MosaicCanvasView, options: GridOptions): void {
+    if (!this.viewport || this._isDestroyed) return;
+    if (!this.remoteMapAdded) {
+      this.viewport.addChildAt(map.layer, 0);
+      map.layer.zIndex = MAP_LAYER_Z.mapImage;
+      this.remoteMapAdded = true;
+    }
+    this._initGridInternal(options, map);
+    this.eventBus.emit('map-image-updated', this.getMapRect() ?? undefined);
+  }
+
+  private _initGridInternal(options: GridOptions, mapImage: MosaicCanvasView): void {
     const currentViewport = this.viewport;
     const currentApp = this.app;
     if (!currentViewport) return;
