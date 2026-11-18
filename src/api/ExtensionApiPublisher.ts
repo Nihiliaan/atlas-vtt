@@ -40,6 +40,12 @@ export class ExtensionApiPublisher {
     views.start();
     this.plugin.api = host.api;
     host.publish();
+    // Publish again at layout-ready: a consumer whose listener registered after the first publish
+    // (plugin load order) would otherwise wait for an event that never comes again. Consumers
+    // re-attach idempotently (AtlasLink detaches before reconnecting).
+    this.plugin.app.workspace.onLayoutReady(() => {
+      if (!this.stopped) host.publish();
+    });
     this.stopWatches.push(watchRules(this.plugin.app, host.apiEvents, true), watchSettings(this.plugin.settingsService, host.apiEvents));
   }
 

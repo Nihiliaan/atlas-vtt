@@ -17,6 +17,8 @@ import { viewContextOf } from './viewContext';
  */
 export function ExtensionToolbarItems(): React.ReactElement | null {
   const entries = useSlot(toolbarSlot);
+  const { view } = useAtlasUI();
+  console.log('[EXT-TB] render | entries:', entries.length, '| viewId:', view?.viewId ?? null, '| kind:', view ? view.getViewType() : null);
   if (entries.length === 0) return null;
   return (
     <TooltipProvider delayDuration={300}>
