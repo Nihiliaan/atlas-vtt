@@ -14,6 +14,7 @@ import {
   tokenVisionOn,
 } from '../../../lighting/sceneLightingOptions';
 import type { DarkSightLook } from '../../../types/lightingTypes';
+import { gpuLabel } from '../../../lighting/gpuLabel';
 import { useAtlasStore } from '../../ViewStoreContext';
 import { useAtlasUI } from '../../root/AtlasUIContext';
 import { SettingChoiceRow, SettingRow, SettingSliderRow, SettingToggleRow } from './SettingRows';
@@ -62,6 +63,7 @@ export function LightingSettingsPanel(): React.ReactElement {
   const threshold = dragged ?? Math.round(litThresholdOf(lighting) * 100);
   const off = !lighting.enabled;
   const tint = darkSightTintOf(lighting);
+  const gpu = gpuLabel();
 
   return (
     <div className="atlas-command-palette-panel">
@@ -98,6 +100,7 @@ export function LightingSettingsPanel(): React.ReactElement {
             setDragged(null);
             setSceneLighting({ litThreshold: percent / 100 });
           }} />
+        <p className="atlas-setting-hint">{gpu ? t('sceneLight.gpuInUse', { gpu }) : t('sceneLight.gpuUnknown')}</p>
       </div>
       <div className="atlas-command-palette-panel-column">
         <ColourRow label={t('sceneLight.exploredColour')} value={lighting.exploredColor ?? DEFAULT_EXPLORED_COLOR} disabled={off}

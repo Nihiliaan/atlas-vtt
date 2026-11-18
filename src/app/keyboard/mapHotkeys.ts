@@ -50,8 +50,10 @@ export const MAP_HOTKEYS = [
   { id: 'diceLog', label: t('hotkey.diceLog'), group: t('hotkey.group.combat'), defaultKey: 'Enter' },
   { id: 'initiative', label: t('hotkey.initiative'), group: t('hotkey.group.combat'), defaultKey: 'i', dmOnly: true },
   { id: 'lootRoller', label: t('hotkey.lootRoller'), group: t('hotkey.group.combat'), defaultKey: 'l', dmOnly: true },
-  { id: 'previousTurn', label: t('hotkey.previousTurn'), group: t('hotkey.group.combat'), defaultKey: 'ArrowUp', dmOnly: true },
-  { id: 'nextTurn', label: t('hotkey.nextTurn'), group: t('hotkey.group.combat'), defaultKey: 'ArrowDown', dmOnly: true },
+  // The arrows went to stepping the selected tokens across the grid (`movementKeys.ts`); a turn is
+  // +/-, which a held widget may share (`canShareHotkey`), on either keyboard's or the keypad's side.
+  { id: 'previousTurn', label: t('hotkey.previousTurn'), group: t('hotkey.group.combat'), defaultKey: '+', dmOnly: true },
+  { id: 'nextTurn', label: t('hotkey.nextTurn'), group: t('hotkey.group.combat'), defaultKey: '-', dmOnly: true },
   ...([1, 2, 3, 4, 5] as const).map(n => ({ id: `widget${n}` as const, label: t('hotkey.holdWidget', { n }), group: t('hotkey.group.widgets'), defaultKey: String(n), dmOnly: true, selectsWidget: true })),
   { id: 'increase', label: t('hotkey.increase'), group: t('hotkey.group.widgets'), defaultKey: '+', dmOnly: true, whileWidgetHeld: true },
   { id: 'increaseAlt', label: t('hotkey.increaseAlt'), group: t('hotkey.group.widgets'), defaultKey: '=', dmOnly: true, whileWidgetHeld: true },

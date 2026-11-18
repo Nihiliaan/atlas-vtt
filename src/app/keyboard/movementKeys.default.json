@@ -1,0 +1,10 @@
+{
+  "up": ["ArrowUp", "Numpad8"],
+  "down": ["ArrowDown", "Numpad2"],
+  "left": ["ArrowLeft", "Numpad4"],
+  "right": ["ArrowRight", "Numpad6"],
+  "upLeft": ["Numpad7"],
+  "upRight": ["Numpad9"],
+  "downLeft": ["Numpad1"],
+  "downRight": ["Numpad3"]
+}

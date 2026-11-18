@@ -65,7 +65,7 @@ export function setup(ambient = 1): Setup {
   };
 }
 
-/** Draws the square (100, 100) to (300, 300), corner by corner, without closing it. */
+/** Draws the square (70, 70) to (280, 280), corner by corner on the grid's crossings, without closing it. */
 export function corners({ click }: Setup): void {
-  for (const [x, y] of [[100, 100], [300, 100], [300, 300], [100, 300]] as const) click(x, y);
+  for (const [x, y] of [[70, 70], [280, 70], [280, 280], [70, 280]] as const) click(x, y);
 }

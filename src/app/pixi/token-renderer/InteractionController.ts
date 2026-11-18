@@ -120,6 +120,8 @@ export class InteractionController implements ITokenInteractionController {
   private onTokensHeldChange?: (tokenIds: string[]) => void;
   private updateHandlePositions?: () => void;
   private dragRuler?: DragRuler;
+  /** Ends a keyboard-move burst before the drag opens its own history transaction (`TokenRenderer`). */
+  public beforeDragHistory?: () => void;
   /** The map's movement rules and its tokens' speeds (`tokenMovement`); a view without them moves tokens as ever. */
   private movement?: TokenMovement;
   /** Where a lost pointer is heard while the pointer is down (`watchLostPointer`). */
@@ -365,6 +367,8 @@ export class InteractionController implements ITokenInteractionController {
     if (!this.dragState.hasMoved && moveDistance > 5) {
       this.dragState.hasMoved = true;
       this.store.getState().setIsDragging(true);
+      // A keyboard-move burst still open ends here, before the drag: one undo step each, and the ruler starts over for the drag.
+      this.beforeDragHistory?.();
       // The whole drag becomes one undo step; closed in onPointerUp.
       beginHistoryTransaction(this.store);
       const grabbedIndex = Math.max(0, this.dragState.dragIds.indexOf(this.dragState.clickToken?.id ?? ''));
@@ -423,6 +427,11 @@ export class InteractionController implements ITokenInteractionController {
     if (!copies) return;
     this.dragState.dragIds = copies.ids;
     this.dragState.initialPositions = copies.initialPositions;
+  }
+
+  /** A right-click mid-drag adds a waypoint to the measured path; false when no drag is measuring (`DragRuler.addWaypoint`). */
+  public addWaypoint(): boolean {
+    return this.dragRuler?.addWaypoint() ?? false;
   }
 
   private startDragRuler(tokenId: string | undefined): void {

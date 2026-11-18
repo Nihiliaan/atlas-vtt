@@ -3,6 +3,7 @@ import { readDragDistance, type DragDistance } from '../measure/dragDistance';
 import type { LegacyPlayerBars } from '../resources/playerVisibilityMigration';
 import type { App, Plugin } from 'obsidian';
 import { availableHotkeys, canShareHotkey, type MapHotkeyId, type MapHotkeys } from '../keyboard/mapHotkeys';
+import { DEFAULT_MOVE_KEYS, resolveMoveKeys, type MoveDirection, type MovementKeys } from '../keyboard/movementKeys';
 import { hotkeyOrigin, resolveHotkeys, withHotkey, type HotkeyOrigin } from '../keyboard/hotkeyOverrides';
 import { resolveLaserPointerSettings, type LaserPointerSettings } from '../tools/laserPointerSettings';
 import { isDiceDisplay, type DiceDisplay } from '../dice3d/diceDisplay';
@@ -186,6 +187,26 @@ export class SettingsService {
 
   resetHotkeys(): void {
     this.settings.hotkeys = {};
+    this.commit();
+  }
+
+  /** The keys that step the selected tokens across the grid: the defaults with what the user changed on top. */
+  getMoveKeys(): MovementKeys {
+    return resolveMoveKeys(this.settings.movementKeys);
+  }
+
+  /** Binds a movement direction to `bindings` (physical keys); binding it back to the defaults removes the override. */
+  setMoveKeys(direction: MoveDirection, bindings: readonly string[]): void {
+    const overrides = { ...this.settings.movementKeys };
+    const sameAsDefault = JSON.stringify([...bindings].sort()) === JSON.stringify([...DEFAULT_MOVE_KEYS[direction]].sort());
+    if (sameAsDefault) delete overrides[direction];
+    else overrides[direction] = [...bindings];
+    this.settings.movementKeys = overrides;
+    this.commit();
+  }
+
+  resetMoveKeys(): void {
+    this.settings.movementKeys = {};
     this.commit();
   }
 

@@ -145,15 +145,26 @@ export class DragRuler {
     this.view.destroy();
   }
 
+  /**
+   * Adds a waypoint at the landing cell, where Space or a right-click mid-drag asks for one: false
+   * when there is nothing to add (no drag, none that left its start, distances switched off, or a
+   * landing on the last waypoint already).
+   */
+  addWaypoint(): boolean {
+    const last = this.waypoints[this.waypoints.length - 1];
+    if (!this.tokenId || !this.landing || !this.shown() || (last && samePoint(last, this.landing))) return false;
+    this.waypoints.push(this.landing);
+    this.redraw();
+    return true;
+  }
+
   /** Captures Space before the map hotkeys, which would open the command palette mid-drag. */
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (event.key !== ' ') return;
     event.preventDefault();
     event.stopPropagation();
-    const last = this.waypoints[this.waypoints.length - 1];
-    if (event.repeat || !this.landing || !this.shown() || (last && samePoint(last, this.landing))) return;
-    this.waypoints.push(this.landing);
-    this.redraw();
+    if (event.repeat) return;
+    this.addWaypoint();
   };
 
   private redraw(): void {

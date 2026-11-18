@@ -125,7 +125,9 @@ export class PolygonAreaEditor<Area extends PolygonArea> implements AreaToolPoin
     if (this.drag) this.cancelDrag();
     const zoom = this.zoom();
     if (this.drawing) {
-      if (closesDraft(this.draft, point, zoom)) this.close();
+      // The corner lands where it snaps first: a click closes on the first corner where it snapped to.
+      const at = this.deps.areas.snap(point, keys);
+      if (closesDraft(this.draft, at, zoom)) this.close();
       else this.place(point, keys);
       return true;
     }
@@ -156,7 +158,8 @@ export class PolygonAreaEditor<Area extends PolygonArea> implements AreaToolPoin
     // The overlay follows the pointer only where it shows it: the line to the next corner, or the corner under it.
     const hovered = this.drawing ? null : areaCornerAt(this.list(), point, this.zoom());
     const same = !this.drawing && this.cursor === null && hovered?.areaId === this.hovered?.areaId && hovered?.index === this.hovered?.index;
-    this.cursor = this.drawing ? point : null;
+    // While drawing, the line ends where the corner will land: on the snap already, as the walls' preview does.
+    this.cursor = this.drawing ? this.deps.areas.snap(point, keys) : null;
     this.hovered = hovered;
     if (!same) this.draw(false);
   }

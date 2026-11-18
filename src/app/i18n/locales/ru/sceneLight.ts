@@ -43,4 +43,6 @@ export const sceneLight: Translation = {
   'sceneLight.memory.lasso': 'Лассо',
   'sceneLight.memory.rectangle': 'Прямоугольник',
   'sceneLight.memory.brushSize': 'Размер кисти',
+  'sceneLight.gpuInUse': 'Используемая графика: {gpu}',
+  'sceneLight.gpuUnknown': 'Не удалось определить используемую графику',
 };

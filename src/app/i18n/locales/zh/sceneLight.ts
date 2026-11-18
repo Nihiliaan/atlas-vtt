@@ -23,4 +23,6 @@ export const sceneLight: Translation = {
   'sceneLight.exploredColour': '已探索颜色',
   'sceneLight.unexploredColour': '未探索颜色',
   'sceneLight.litFrom': '视为从此处起被照亮',
+  'sceneLight.gpuInUse': '当前使用的显卡：{gpu}',
+  'sceneLight.gpuUnknown': '未能识别当前使用的显卡',
 };
