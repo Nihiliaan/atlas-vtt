@@ -93,6 +93,7 @@ import { encounter } from './encounter';
 import { migration } from './migration';
 import { wall } from './wall';
 import { sceneLight } from './sceneLight';
+import { graphics } from './graphics';
 import { vision } from './vision';
 import { dungeon } from './dungeon';
 import { dungeonProp } from './dungeonProp';
@@ -195,6 +196,7 @@ export const ru: Translation = {
   ...migration,
   ...wall,
   ...sceneLight,
+  ...graphics,
   ...vision,
   ...templateEditor,
   ...tables,

@@ -78,6 +78,7 @@ import { encounter } from './encounter';
 import { migration } from './migration';
 import { wall } from './wall';
 import { sceneLight } from './sceneLight';
+import { graphics } from './graphics';
 import { vision } from './vision';
 
 /** Simplified Chinese. Missing keys fall back to English. */
@@ -164,5 +165,6 @@ export const zh: Translation = {
   ...migration,
   ...wall,
   ...sceneLight,
+  ...graphics,
   ...vision,
 };

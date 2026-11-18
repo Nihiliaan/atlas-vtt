@@ -43,4 +43,6 @@ export const sceneLight = {
   'sceneLight.memory.lasso': 'Lasso',
   'sceneLight.memory.rectangle': 'Rectangle',
   'sceneLight.memory.brushSize': 'Brush size',
+  'sceneLight.gpuInUse': 'Graphics in use: {gpu}',
+  'sceneLight.gpuUnknown': 'The graphics in use could not be told',
 } as const satisfies Record<string, Message>;
