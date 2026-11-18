@@ -1,5 +1,6 @@
 import { Platform } from 'obsidian';
 import { keptHotkeys, readHotkeyOverrides, type HotkeyOverrides } from '../keyboard/hotkeyOverrides';
+import { readMovementKeyOverrides, type MovementKeyOverrides } from '../keyboard/movementKeys';
 import { DEFAULT_LASER_POINTER_SETTINGS, type LaserPointerSettings } from '../tools/laserPointerSettings';
 import type { DiceDisplay } from '../dice3d/diceDisplay';
 import type { ExperimentalFeatureId } from '../experimental/experimentalFeatures';
@@ -35,6 +36,8 @@ export interface AtlasSettings {
   checkForUpdates: boolean;
   /** Only the bindings the user changed; read the effective ones with `getHotkeys`. */
   hotkeys: HotkeyOverrides;
+  /** Only the token movement keys the user changed; read the effective ones with `getMoveKeys`. */
+  movementKeys: MovementKeyOverrides;
   onboarding: { enabled: boolean; completed: Partial<Record<TutorialId, boolean>>; tokenImported: boolean };
   /** The starter tokens were added to the default collection once; deleted ones stay deleted. */
   starterTokensAdded: boolean;
@@ -109,6 +112,7 @@ export const DEFAULT_SETTINGS: AtlasSettings = {
   changelogMajorUpdatesOnly: false,
   checkForUpdates: true,
   hotkeys: {},
+  movementKeys: {},
   onboarding: { enabled: true, completed: {}, tokenImported: false },
   starterTokensAdded: false,
   navigation: { inputMode: defaultInputMode() },
@@ -185,6 +189,7 @@ export function readStoredSettings(stored: unknown, inputMode: NavigationInputMo
     settings: {
       ...merged,
       hotkeys,
+      movementKeys: readMovementKeyOverrides(record.movementKeys),
       navigation: { inputMode },
       experimental: isRecord(record.experimental) ? merged.experimental : {},
       toolbar: readToolbarLayout(record.toolbar),

@@ -123,6 +123,22 @@ describe('DragRuler', () => {
     ruler.end();
   });
 
+  it('adds a waypoint where a right-click mid-drag asks for one, as Space does', () => {
+    const { ruler, view } = makeRuler();
+    ruler.begin('t1', center(0, 0));
+    // No landing yet: nothing to add
+    expect(ruler.addWaypoint()).toBe(false);
+    ruler.update(center(2, 0));
+    expect(ruler.addWaypoint()).toBe(true);
+    // The landing sits on the last corner already, so another ask adds nothing
+    expect(ruler.addWaypoint()).toBe(false);
+    ruler.update(center(2, 3));
+    expect(view.draw).toHaveBeenLastCalledWith([center(0, 0), center(2, 0), center(2, 3)], '25ft', TOKEN_RADIUS, CELL);
+    // No drag measuring, no waypoint
+    ruler.end();
+    expect(ruler.addWaypoint()).toBe(false);
+  });
+
   it('releases Space once the drag ends', () => {
     const { ruler, view } = makeRuler();
     ruler.begin('t1', center(0, 0));

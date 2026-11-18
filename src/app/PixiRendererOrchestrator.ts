@@ -2,6 +2,7 @@ import type { FogCoverage } from './fog/fogCoverage';
 import { HARD_FOG_EDGE, sameFogEdge } from './fog/fogEdge';
 import { createSceneSource } from './plugin/host/sceneSource';
 import { canRunMapHotkeys, DEFAULT_MAP_HOTKEYS, matchesHotkey, matchesMapHotkey } from './keyboard/mapHotkeys';
+import { DEFAULT_MOVE_KEYS, heldStep, movementDirectionForEvent, type MovementKeys, type MoveDirection } from './keyboard/movementKeys';
 import { SettingsService, type AtlasSettings } from './services/SettingsService';
 import { DEFAULT_LASER_POINTER_SETTINGS } from './tools/laserPointerSettings';
 import { Application, Container, type FederatedPointerEvent, type Renderer } from "pixi.js";
@@ -1086,6 +1087,14 @@ export class PixiRendererOrchestrator { // Renamed class
   private setupKeyboardHandlers(): void {
     this.unbindKeyboard?.();
 
+    // ── Keyboard stepping of the selected tokens (`movementKeys`) ──────────
+    // A capture listener: the keypad's arrows send the main keyboard's `event.key`
+    // (`Numpad8` reads as `ArrowUp`, `Numpad9` as `PageUp`), so a bound key must be
+    // taken here before the bubble handlers that match that key read it.
+    const held = new Set<MoveDirection>();
+    const moveKeys = (): MovementKeys => SettingsService.forApp(this.obsApp)?.getMoveKeys() ?? DEFAULT_MOVE_KEYS;
+    const unbindMovementKeys = this.bindMovementKeys(held, moveKeys);
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!canRunMapHotkeys(e, this.viewId)) return;
       const settings = SettingsService.forApp(this.obsApp);
@@ -1133,7 +1142,56 @@ export class PixiRendererOrchestrator { // Renamed class
     };
     
     document.addEventListener('keydown', handleKeyDown);
-    this.unbindKeyboard = (): void => document.removeEventListener('keydown', handleKeyDown);
+    this.unbindKeyboard = (): void => {
+      document.removeEventListener('keydown', handleKeyDown);
+      unbindMovementKeys();
+    };
+  }
+
+  /**
+   * Steps the selected tokens with the movement keys: the direction keys held (tracked on keydown
+   * and keyup) name the step, two neighbouring ones together a diagonal. A bound key is taken for
+   * the movement, and nothing else hears it; an unbound one, or a press with nothing selected,
+   * falls through as ever. Runs in its own capture listener (`setupKeyboardHandlers`).
+   */
+  private bindMovementKeys(held: Set<MoveDirection>, moveKeys: () => MovementKeys): () => void {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      // NumLock toggled: the keypad's keys changed meaning, so the keys held name nothing reliable.
+      if (e.key === 'NumLock') {
+        held.clear();
+        return;
+      }
+      if (!canRunMapHotkeys(e, this.viewId)) return;
+      const direction = movementDirectionForEvent(e, moveKeys());
+      if (!direction) return;
+      // Nothing selected: the key is nobody's, and falls through as ever.
+      if (this.store.getState().selectedIds.length === 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      held.add(direction);
+      const step = heldStep(held);
+      if (step) this.tokenRenderer?.nudgeSelection(step.dx, step.dy);
+    };
+    const onKeyUp = (e: KeyboardEvent): void => {
+      const direction = movementDirectionForEvent(e, moveKeys());
+      if (direction) held.delete(direction);
+    };
+    const onBlur = (): void => {
+      // Keys held are lost with the focus, and the run of steps closes with them.
+      held.clear();
+      this.tokenRenderer?.finalizeKeyboardMove();
+    };
+
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlur);
+    return (): void => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
+      held.clear();
+      this.tokenRenderer?.finalizeKeyboardMove();
+    };
   }
   
 

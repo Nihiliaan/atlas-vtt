@@ -31,6 +31,8 @@ import { TextureCache } from './token-renderer/TextureCache';
 import { UIManager } from './token-renderer/UIManager';
 import { InteractionController } from './token-renderer/InteractionController';
 import { DragRuler, type DragRulerPath } from './token-renderer/DragRuler';
+import { keyboardStepOffset } from '../grid/keyboardStep';
+import { beginHistoryTransaction, endHistoryTransaction } from '../stores/history';
 import { tokenMovement, type TokenMovement } from './token-renderer/tokenMovement';
 import { DragRulerView } from './token-renderer/DragRulerView';
 import { DEFAULT_DRAG_DISTANCE, showsDragDistance } from '../measure/dragDistance';
@@ -351,6 +353,8 @@ export class TokenRenderer {
     );
     this.interactionController.setDragRuler(this.dragRuler);
     this.interactionController.setTokenMovement(movement);
+    // A keyboard-move burst still open ends before the drag opens its own undo step
+    this.interactionController.beforeDragHistory = () => this.finalizeKeyboardMove();
 
     // Initialize sync service
     this.syncService.initialize();
@@ -1319,6 +1323,7 @@ export class TokenRenderer {
     
     // Destroy interaction controller
     this.interactionController.destroyAll();
+    this.finalizeKeyboardMove();
     this.dragRuler.destroy();
     this.glide.destroy();
     this.playerSight.destroy();
@@ -1563,6 +1568,88 @@ export class TokenRenderer {
     this.startTokenGroupDrag(e);
   }
 
+  /** A run of keyboard steps: from the first keypress to the pause that closes it, one undo step the drag ruler prices. */
+  private keyboardMove: {
+    dragIds: string[];
+    initialPositions: Record<string, { x: number; y: number }>;
+    rulerTokenId: string;
+    /** The ruler token's snapped path, from its start through every step. */
+    path: Point[];
+    timeout: number | undefined;
+  } | null = null;
+
+  /**
+   * Steps the selected tokens one cell along the keyboard's direction (`movementKeys`): a run of
+   * keypresses, until none follows for a moment, is one undo step, priced by the drag ruler as a
+   * drag of the same path would be. False when nothing moved (no selection, a direction the grid
+   * has no neighbour for, a drag in progress, the players' view).
+   */
+  public nudgeSelection(dx: number, dy: number): boolean {
+    const state = this.store.getState();
+    // The players' view moves no tokens here, as its pointer drags do not either; a drag owns the tokens.
+    if (state.isPlayerView || this.interactionController.isDraggingTokens()) return false;
+    const offset = keyboardStepOffset(state.grid?.type, state.grid?.size ?? 70, dx, dy);
+    if (!offset) return false;
+    const tokens = mapTokens(levelObjects(state));
+    const dragIds = state.selectedIds.filter(id => tokens[id]);
+    if (dragIds.length === 0) return false;
+    // A selection that changed since the burst began closes it: the next press starts a new undo step.
+    const sameSelection = this.keyboardMove !== null && this.keyboardMove.dragIds.length === dragIds.length
+      && dragIds.every((id, index) => this.keyboardMove!.dragIds[index] === id);
+    if (this.keyboardMove && !sameSelection) this.finalizeKeyboardMove();
+
+    if (!this.keyboardMove) {
+      const initialPositions: Record<string, Point> = {};
+      for (const id of dragIds) initialPositions[id] = { x: tokens[id]!.x, y: tokens[id]!.y };
+      // The whole run of steps becomes one undo step, like a drag's; closed in finalizeKeyboardMove.
+      beginHistoryTransaction(this.store);
+      const rulerTokenId = dragIds[0]!;
+      this.keyboardMove = { dragIds, initialPositions, rulerTokenId, path: [{ ...initialPositions[rulerTokenId]! }], timeout: undefined };
+      this.dragRuler?.begin(rulerTokenId, initialPositions[rulerTokenId]!);
+    }
+    const move = this.keyboardMove;
+
+    // The ruler token's next cell: the selection keeps its arrangement, every token moved by the same step.
+    const rulerToken = tokens[move.rulerTokenId]!;
+    const from = move.path[move.path.length - 1]!;
+    const target = { x: from.x + offset.x, y: from.y + offset.y };
+    const next = (state.grid?.snapToGrid ?? true)
+      ? this.gridSystem.snapTokenCenter(target.x, target.y, rulerToken.size || 1)
+      : target;
+    if (Math.abs(next.x - from.x) < 0.5 && Math.abs(next.y - from.y) < 0.5) return false;
+    const step = { x: next.x - from.x, y: next.y - from.y };
+    move.path.push(next);
+
+    // The store moves the tokens and their sight with them; the sprites follow through the sync.
+    this.store.getState().setTokenPositions(move.dragIds.map(id => {
+      const token = tokens[id]!;
+      return { id, x: token.x + step.x, y: token.y + step.y };
+    }));
+    // The measured path follows the token, its distance label with it.
+    this.dragRuler?.update(next);
+
+    // The burst closes once a pause follows: the timer restarts on every step.
+    if (move.timeout !== undefined) window.clearTimeout(move.timeout);
+    move.timeout = window.setTimeout(() => this.finalizeKeyboardMove(), 700);
+    return true;
+  }
+
+  /** Closes the keyboard-move burst: the run's distance counts for the turn, and the undo step ends. */
+  public finalizeKeyboardMove(): void {
+    const move = this.keyboardMove;
+    if (!move) return;
+    this.keyboardMove = null;
+    if (move.timeout !== undefined) window.clearTimeout(move.timeout);
+    const tokens = mapTokens(levelObjects(this.store.getState()));
+    this.dragRuler?.countDrop(move.dragIds.flatMap((id) => {
+      const from = move.initialPositions[id];
+      const token = tokens[id];
+      return from && token ? [{ id, from, to: { x: token.x, y: token.y } }] : [];
+    }));
+    this.dragRuler?.end();
+    endHistoryTransaction(this.store);
+  }
+
   public setPlacementGuard(active: () => boolean): void {
     this.placementActive = active;
   }
@@ -1791,6 +1878,12 @@ export class TokenRenderer {
 
     // ── Right-click: check walls, door badges and pins ──────────────────
     if (isSecondaryPress(e)) {
+      // A right-click while tokens are dragged adds a waypoint to their measured path, and opens no menu
+      // (the viewport's drag plugin is paused mid-drag, so the press cannot pan either)
+      if (this.interactionController.isDraggingTokens() && this.interactionController.addWaypoint()) {
+        markHandled(e);
+        return;
+      }
       // Wall context menu (when wall tool is active). It also opens beside the walls, for the selection,
       // so like the area menus below it waits for a release in place and a right-drag pans.
       if (activeTool === 'wall' && this.wallContextMenuHandler) {
