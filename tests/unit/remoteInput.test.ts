@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { checkedPlayer, checkedScene, checkedStatus, isFogTooLarge } from '../../src/app/remote-view/remoteInput';
+import { checkedPlayer, checkedScene, checkedStatus, isFogTooLarge, isLightingTooLarge, REMOTE_WALLS_MAX } from '../../src/app/remote-view/remoteInput';
 
 const SCENE = {
   background: { url: 'https://example.com/map.webp', width: 1400, height: 700 },
@@ -26,6 +26,30 @@ describe('checkedScene', () => {
   it('a record that cannot be read counts as too much fog', () => {
     expect(isFogTooLarge({ objects: { ...SCENE.objects, fog: { a: { points: new Array(10_001) } } }, background: SCENE.background })).toBe(true);
     expect(isFogTooLarge({ objects: SCENE.objects, background: SCENE.background })).toBe(false);
+  });
+
+  it('takes the lighting inputs, and refuses a malformed one whole', () => {
+    const lighting = {
+      settings: { enabled: true, ambient: 0.1 },
+      walls: { w1: { id: 'w1', kind: 'wall', type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 70, y: 0 } } },
+      lights: {},
+      exploredPng: 'data:image/png;base64,AAAA',
+    };
+    const taken = checkedScene({ ...SCENE, lighting })!;
+    expect(taken.lighting!.settings.enabled).toBe(true);
+    expect(taken.lighting!.walls.w1).toBeDefined();
+    expect(taken.lighting!.exploredPng).toBe('data:image/png;base64,AAAA');
+    expect(() => checkedScene({ ...SCENE, lighting: { walls: {}, lights: {} } })).toThrow(/lighting settings/);
+    expect(() => checkedScene({ ...SCENE, lighting: { settings: { enabled: true }, walls: 'nope', lights: {} } })).toThrow(/records/);
+    expect(() => checkedScene({ ...SCENE, lighting: { settings: { enabled: true }, walls: {}, lights: {}, exploredPng: 'vault/maps/memory.png' } })).toThrow(/blob:, data: or https:/);
+  });
+
+  it('lighting inputs over the caps count as too large, and are dropped by the applier, not refused', () => {
+    const walls = Object.fromEntries(Array.from({ length: REMOTE_WALLS_MAX + 1 }, (_, i) => [`w${i}`, { id: `w${i}`, kind: 'wall', type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 1, y: 0 } }]));
+    const lighting = { settings: { enabled: true, ambient: 0.1 }, walls, lights: {} };
+    expect(isLightingTooLarge(lighting)).toBe(true);
+    expect(isLightingTooLarge({ settings: lighting.settings, walls: { w1: walls.w1 }, lights: {} })).toBe(false);
+    expect(isLightingTooLarge({ settings: lighting.settings, walls: {}, lights: {}, exploredPng: `data:image/png;base64,${'A'.repeat(2_000_001)}` })).toBe(true);
   });
 });
 

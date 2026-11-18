@@ -36,6 +36,17 @@ export const PLAYER_SIGHT_POLICY: SightPolicy = Object.freeze({ givesSight: play
  */
 export const GM_SIGHT_POLICY: SightPolicy = Object.freeze({ givesSight: visionOn, alwaysSeen: playersSource });
 
+/**
+ * One player's picture: only the tokens they control give sight (their own `vision` reads them; they read no
+ * statblock), and they alone are always shown — their footprint shows in darkness where the map does not, as the
+ * GM's solo preview shows its token. A controlled token without vision on gives no sight (`computeSight`: with
+ * vision tokens elsewhere in the scene, a player whose tokens all lack vision sees nothing, as the GM's preview
+ * of such a token does; on a scene where no token has vision at all, sight hides nothing, as the GM's does).
+ */
+export function controlledSightPolicyFor(isControlled: (tokenId: string) => boolean): SightPolicy {
+  return { givesSight: (token) => isControlled(token.id) && visionOn(token), alwaysSeen: (token) => isControlled(token.id) };
+}
+
 type TokenRule = (token: TokenEntity) => boolean;
 type DefeatTest = NonNullable<SightRules['defeated']>;
 

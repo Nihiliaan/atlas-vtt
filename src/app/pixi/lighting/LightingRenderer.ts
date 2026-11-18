@@ -8,7 +8,7 @@ import { sceneLook, type SceneLook } from '../../lighting/sceneLightingOptions';
 import type { SceneLighting } from '../../types/lightingTypes';
 import type { ViewState } from '../../types/viewState';
 import { SEES_ALL, type AmbientLight, type AmbientZone, type LightReach, type Sight } from '../../vision/sight';
-import { GM_SIGHT_POLICY } from '../../vision/tokenSightPolicy';
+import { GM_SIGHT_POLICY, type SightPolicy } from '../../vision/tokenSightPolicy';
 import type { SightRules } from '../../vision/sightRules';
 import type { MapBounds } from '../../vision/visibility';
 import type { HideableLayer } from '../playerSafeFrame';
@@ -115,6 +115,12 @@ export interface LightingRendererDeps {
    * never lost: the stamp still due is made on the next frame.
    */
   paceStamps?: boolean;
+  /**
+   * Whose pictures this view builds, where they are not the GM's and the players' own: a remote
+   * view gives one player's controlled tokens (`controlledSightPolicyFor`) for both. The builder
+   * and the spot makers read them; they never change over the renderer's life.
+   */
+  sightPolicies?: { gm?: SightPolicy; player?: SightPolicy };
 }
 
 type SceneWithoutLook = Omit<EngineScene, keyof SceneLook | 'albedo'>;
@@ -137,11 +143,12 @@ export class LightingRenderer implements SceneLightingView {
   private readonly memory: ExploredMemory;
   /**
    * What the scene is built from, and when it is built anew (`SceneModelBuilder`); a moving light
-   * is built whole once it rests, on the clock of the display frames (`frameTime`).
+   * is built whole once it rests, on the clock of the display frames (`frameTime`). A view with
+   * `sightPolicies` builds its own pair of pictures (a remote view: one player's controlled tokens).
    */
-  private readonly model = new SceneModelBuilder({ clock: () => this.clock() });
-  private readonly spots = new SceneSpots();
-  private readonly gmSpots = new SceneSpots(GM_SIGHT_POLICY);
+  private readonly model: SceneModelBuilder;
+  private readonly spots: SceneSpots;
+  private readonly gmSpots: SceneSpots;
   private reaches: LightReach[] = [];
   private sight: Sight = SEES_ALL;
   /** The zones of the scene as the rules read them, and the ambient light made of them and the scene's lighting. */
@@ -169,6 +176,10 @@ export class LightingRenderer implements SceneLightingView {
 
   constructor(private readonly deps: LightingRendererDeps) {
     const { renderer } = deps.app;
+    const policies = deps.sightPolicies;
+    this.model = new SceneModelBuilder({ clock: () => this.clock(), ...(policies && { policies }) });
+    this.spots = new SceneSpots(policies?.player);
+    this.gmSpots = new SceneSpots(policies?.gm ?? GM_SIGHT_POLICY);
     this.quality = deps.quality?.current() ?? DEFAULT_LIGHTING_QUALITY;
     this.engine = new LightingEngine(renderer, this.quality, { paced: true });
     this.attempt = new AttemptProgress(renderer, deps.attempt);

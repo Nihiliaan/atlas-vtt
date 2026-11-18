@@ -42,10 +42,17 @@ import { measureRangeSources } from './pixi/measureRangeSources';
 import { followTokenHeights, measureHeightAt } from './pixi/measureTokenHeights';
 import { NOTHING_SEEN } from './pixi/token-renderer/PlayerSightTokens';
 import type { TokenPerception } from './vision/tokenPerception';
+import { PerceptionMemo } from './vision/tokenPerception';
+import { perceptionOptions } from './vision/perception';
+import { controlledSightPolicyFor, type SightPolicy } from './vision/tokenSightPolicy';
+import { heldForSight } from './lighting/sightOnDrop';
 import { LaserPointerRenderer } from "./pixi/LaserPointerRenderer"; // Import LaserPointerRenderer
 import { AnnotationsRenderer } from "./pixi/annotations/AnnotationsRenderer";
 import type { TextSharpnessHost } from "./pixi/TextSharpening";
 import { LightingController } from './pixi/lighting/LightingController';
+import { createSceneLighting } from './pixi/lighting/createSceneLighting';
+import type { LightingViewHost } from './pixi/lighting/LightingViewHost';
+import { playerTokenSight } from './pixi/lighting/playerLightingLayers';
 import { settingsLightingQuality } from './pixi/lighting/settingsLightingQuality';
 import { createBelowLevelsHost } from './pixi/lighting/belowLevelsHost';
 import { ViewRoofs } from './pixi/roofs/ViewRoofs';
@@ -124,6 +131,18 @@ export class PixiRendererOrchestrator { // Renamed class
   private stopFogFollowingPlayers: (() => void) | undefined;
   /** The GM view's walls, lights and sight; the player view has none. */
   private lighting?: LightingController;
+  /**
+   * A remote view's own lighting: the fed scene's walls and lights, drawn by this view's engine as
+   * the player's picture (`startRemoteLighting`). None on any other view, and none before the
+   * renderer's stage is up.
+   */
+  private remoteLighting: LightingViewHost | undefined;
+  /** The fed scene's map image, which the remote lighting reads its bounds from. */
+  private remoteMap: MosaicCanvasView | null = null;
+  /** The remote player's own picture of the tokens, kept while sight and light stay. */
+  private readonly remotePerceptions = new PerceptionMemo();
+  private remotePolicy: SightPolicy | null = null;
+  private stopFollowingControlled: (() => void) | null = null;
   /** The roof of the level shown, above the lighting. */
   private roofs?: ViewRoofs;
   /** Where gliding tokens are drawn: the token renderer notes them, the lighting reads its tokens there. */
@@ -487,6 +506,10 @@ export class PixiRendererOrchestrator { // Renamed class
         }),
         ...(quality && { quality }),
       });
+    } else if (this.store.getState().remoteView !== null) {
+      // A remote view lights itself (the fed scene's walls and lights) but never edits: only the
+      // rendering pipeline, none of the GM's tools that a LightingController would bring.
+      this.startRemoteLighting();
     }
 
     // Initialize Audio system
@@ -557,6 +580,7 @@ export class PixiRendererOrchestrator { // Renamed class
    */
   public initRemoteGrid(map: MosaicCanvasView, options: GridOptions): void {
     if (!this.viewport || this._isDestroyed) return;
+    this.remoteMap = map;
     if (!this.remoteMapAdded) {
       this.viewport.addChildAt(map.layer, 0);
       map.layer.zIndex = MAP_LAYER_Z.mapImage;
@@ -564,6 +588,51 @@ export class PixiRendererOrchestrator { // Renamed class
     }
     this._initGridInternal(options, map);
     this.eventBus.emit('map-image-updated', this.getMapRect() ?? undefined);
+  }
+
+  /**
+   * A remote view's lighting: the scene the session feeds lights itself with this view's own
+   * engine, and the sight is only what the player's controlled tokens see — each shipped token
+   * reads its own `vision` (`controlledSightPolicyFor`), and a statblock is never opened. The
+   * fed background lights without its own colours bounced back (`albedo` stays null: reflections
+   * read mid grey) until the backdrop carries its texture's albedo.
+   */
+  private startRemoteLighting(): void {
+    const viewport = this.viewport;
+    if (!viewport) return;
+    const policy = controlledSightPolicyFor((id) => this.store.getState().remoteView?.movableTokenIds.includes(id) ?? false);
+    this.remotePolicy = policy;
+    const quality = settingsLightingQuality(SettingsService.forApp(this.obsApp));
+    this.remoteLighting = createSceneLighting({
+      viewport,
+      app: this.pixiAppManager.app,
+      store: this.store,
+      obsApp: this.obsApp,
+      measurement: () => this.store.getState().remoteView?.measurement ?? mapMeasurementSettings(rulesLookup(this.obsApp), this.store.getState()),
+      bounds: () => this.remoteMap?.worldRect ?? null,
+      albedo: () => null,
+      ...(quality && { quality }),
+      paceStamps: true,
+      sightPolicies: { gm: policy, player: policy },
+    });
+    // The players' view is this view's only one: the engine draws the player's picture from the start.
+    this.remoteLighting.modeLayer.visible = true;
+    // Tokens handed to the player (or taken back) rebuild the sight their picture is worked from.
+    this.stopFollowingControlled = this.store.subscribe((state, previous) => {
+      if (state.remoteView?.movableTokenIds !== previous.remoteView?.movableTokenIds) this.remoteLighting?.refreshBounds();
+    });
+  }
+
+  /** Gives the remote player's token renderer its sight provider, once both the lighting and the tokens exist. */
+  private wireRemoteLighting(): void {
+    if (!this.remoteLighting || !this.remotePolicy || !this.tokenRenderer) return;
+    const lighting = this.remoteLighting;
+    const policy = this.remotePolicy;
+    this.tokenRenderer.setPlayerSightProvider(
+      () => playerTokenSight(lighting, mapTokens(levelObjects(this.store.getState())), perceptionOptions(undefined, heldForSight(this.store.getState()), policy), this.remotePerceptions),
+      () => this.store.getState().lighting.enabled,
+      () => lighting.sightIsCurrent(),
+    );
   }
 
   private _initGridInternal(options: GridOptions, mapImage: MosaicCanvasView): void {
@@ -1281,6 +1350,7 @@ export class PixiRendererOrchestrator { // Renamed class
     }
 
     this.lighting?.wire(this.tokenRenderer);
+    this.wireRemoteLighting();
     if (this.measureRenderer) this.tokenRenderer.setMeasureHandlers(this.measureRenderer.handles.pointer);
 
     // Wire audio tool viewport handlers
@@ -1459,6 +1529,11 @@ export class PixiRendererOrchestrator { // Renamed class
     this.stopFogFollowingPlayers?.();
     this.annotations?.destroy();
     this.lighting?.destroy();
+    this.stopFollowingControlled?.();
+    this.stopFollowingControlled = null;
+    this.remoteLighting?.destroy();
+    this.remoteLighting = undefined;
+    this.remoteMap = null;
     this.roofs?.destroy();
     this.playerFrames?.destroy();
     delete this.playerFrames;

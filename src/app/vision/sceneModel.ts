@@ -94,16 +94,23 @@ export class SceneModelBuilder {
   private readonly lightReaches = new LightReaches();
   /** Which lights are moving, where the builder is given a clock. */
   private readonly motion: LightMotion | null;
+  /** Whose picture the sight is: the GM's and the players' own, or a view's own pair (a remote view: one player's controlled tokens). */
+  private readonly gmPolicy: SightPolicy;
+  private readonly playerPolicy: SightPolicy;
   private built: Built | null = null;
 
   /**
    * `reflectedLight: false` builds lights without their reflection (`REFLECTION`), as before it
    * existed. With a `clock` (ms), a light that moves is built as moving (`LightMotion`): marked
    * `moving`, so the engine traces its tile cheaply; once it rests, the next update builds it
-   * whole (`restsAt`). Its reflection is there all along.
+   * whole (`restsAt`). Its reflection is there all along. With `policies`, a view builds its own
+   * pair of pictures (a remote view: only the one player's controlled tokens give sight, and they
+   * are always shown); without them, the GM's and the players' own.
    */
-  constructor(private readonly options: { reflectedLight?: boolean; clock?: () => number } = {}) {
+  constructor(private readonly options: { reflectedLight?: boolean; clock?: () => number; policies?: { gm?: SightPolicy; player?: SightPolicy } } = {}) {
     this.motion = options.clock ? new LightMotion() : null;
+    this.gmPolicy = options.policies?.gm ?? GM_SIGHT_POLICY;
+    this.playerPolicy = options.policies?.player ?? PLAYER_SIGHT_POLICY;
   }
 
   /** When a light built as moving comes to rest: an update from then on builds it whole. Null while none moves. */
@@ -166,10 +173,10 @@ export class SceneModelBuilder {
     // What the rule counts for each light, handed on rather than traced again (`withRule`).
     const lights = shining.flatMap((light, i) => (out[i] ? [] : [withRule(moving.has(light.key) ? { ...light, moving: true } : light, everyReach[i]!)]));
     const reaches = everyReach.filter((_, i) => !out[i]);
-    const sources = sourcesInDarkness(sightSources(tokens, scale, reach, rules, GM_SIGHT_POLICY), ambient, reaches);
+    const sources = sourcesInDarkness(sightSources(tokens, scale, reach, rules, this.gmPolicy), ambient, reaches);
     this.sightCache.retain(new Set(sources.map(source => source.tokenId)));
     const gmSight = sceneSight(state.lighting, sources, walls, this.sightCache, { sceneHasVision: hasVision });
-    const sight = selectSight(gmSight, tokens, PLAYER_SIGHT_POLICY);
+    const sight = selectSight(gmSight, tokens, this.playerPolicy);
     // Half a cell: the width of a zone's soft edge past its outline.
     const zones = zoneList.map(({ polygon, ambient: level, ambientColor }) => ({ polygon, ambient: level, ...(ambientColor && { ambientColor }), soft: scale.cellSize / 2 }));
     return { walls, lights, reaches, sight, gmSight, explored: exploredShapes(sight, ambient, reaches), zones: zones.length > 0 ? zones : NO_ZONES, ambient };

@@ -7,6 +7,7 @@ import type { LightingQualitySource } from '../../lighting/lightingQuality';
 import type { SceneStore } from '../../lighting/shownTokens';
 import type { ViewAtlasState, ViewAtlasStore } from '../../storeFactory';
 import type { SightRules } from '../../vision/sightRules';
+import type { SightPolicy } from '../../vision/tokenSightPolicy';
 import type { MapBounds } from '../../vision/visibility';
 import { requestRender } from '../RenderScheduler';
 import { CanvasLightingFallback } from './CanvasLightingFallback';
@@ -42,19 +43,23 @@ export interface SceneLightingDeps {
   below?: BelowLevelsHost;
   /** How long a piece of a roof below takes to fade; unset, the window's motion decides. */
   roofFadeMs?: number;
+  /** Stamps the explored memory on a pace, for a view whose tokens move by writes (a remote view), not by the pointer. */
+  paceStamps?: boolean;
+  /** Whose pictures the view builds, where they are not the GM's and the players' own (a remote view: one player's controlled tokens). */
+  sightPolicies?: { gm?: SightPolicy; player?: SightPolicy };
 }
 
 /**
  * The scene lighting of a map view: the GPU engine where the graphics device runs it, the
  * line-of-sight fallback where it does not (`LightingViewHost` swaps them).
  */
-export function createSceneLighting({ viewport, app, store, obsApp, measurement, bounds, albedo, grid, rules, onSightChange, exploredWatcher, quality, scene = store, below, roofFadeMs }: SceneLightingDeps): LightingViewHost {
+export function createSceneLighting({ viewport, app, store, obsApp, measurement, bounds, albedo, grid, rules, onSightChange, exploredWatcher, quality, scene = store, below, roofFadeMs, paceStamps, sightPolicies }: SceneLightingDeps): LightingViewHost {
   const attempt = new StoredLightingAttempt(obsApp, () => store.getState().mapPath);
   const sight = onSightChange ? { onSightChange } : {};
   const view = { ...sight, ...(rules && { rules }) };
   return new LightingViewHost({
     store,
-    createEngineView: (onUnavailable) => new LightingRenderer({ viewport, app, store: scene, measurement, bounds, albedo, attempt, onUnavailable, ...view, ...(grid && { grid }), ...(exploredWatcher && { exploredWatcher }), ...(quality && { quality }), ...(below && { below }), ...(roofFadeMs !== undefined && { roofFadeMs }) }),
+    createEngineView: (onUnavailable) => new LightingRenderer({ viewport, app, store: scene, measurement, bounds, albedo, attempt, onUnavailable, ...view, ...(grid && { grid }), ...(exploredWatcher && { exploredWatcher }), ...(quality && { quality }), ...(below && { below }), ...(roofFadeMs !== undefined && { roofFadeMs }), ...(paceStamps && { paceStamps }), ...(sightPolicies && { sightPolicies }) }),
     createFallback: () => new CanvasLightingFallback({ viewport, store: scene, measurement, bounds, requestRender: () => requestRender(app), ...view }),
     forgetAttempt: () => attempt.forget(),
     notify: showLightingUnavailableNotice,

@@ -93,3 +93,47 @@ describe('RemoteSceneApplier', () => {
     expect(applier.fogTooLarge).toBe(true);
   });
 });
+
+describe('RemoteSceneApplier lighting inputs', () => {
+  const LIGHTING = () => ({
+    settings: { enabled: true, ambient: 0.4 },
+    walls: { w1: { id: 'w1', kind: 'wall', type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 70, y: 0 } } },
+    lights: { l1: { id: 'l1', kind: 'light', x: 100, y: 200, emission: { bright: 20, dim: 40, color: '#ffaa55', intensity: 1, animation: 'none' } } },
+    exploredPng: 'data:image/png;base64,AAAA',
+  });
+
+  it('writes the fed lighting into the store: the walls, the lights, the settings and the explored memory', () => {
+    const view = fakeView('v1');
+    const applier = applierFor(view);
+    applier.apply({ ...SCENE(), lighting: LIGHTING() });
+    const state = view.atlasStore.getState();
+    expect(state.lighting.enabled).toBe(true);
+    expect(state.lighting.ambient).toBe(0.4);
+    expect(state.objects.walls.w1).toBeDefined();
+    expect(state.objects.lights.l1).toBeDefined();
+    expect(state.exploredMask).toBe('data:image/png;base64,AAAA');
+  });
+
+  it('a scene without lighting inputs resets the walls, the lights, the settings and the explored memory', () => {
+    const view = fakeView('v1');
+    const applier = applierFor(view);
+    applier.apply({ ...SCENE(), lighting: LIGHTING() });
+    applier.apply(SCENE());
+    const state = view.atlasStore.getState();
+    expect(state.lighting.enabled).toBe(false);
+    expect(Object.keys(state.objects.walls)).toEqual([]);
+    expect(Object.keys(state.objects.lights)).toEqual([]);
+    expect(state.exploredMask).toBeNull();
+  });
+
+  it('lighting over the caps is dropped whole: the scene shows unlit, and its fog stays', () => {
+    const view = fakeView('v1');
+    const applier = applierFor(view);
+    const walls = Object.fromEntries(Array.from({ length: 20_001 }, (_, i) => [`w${i}`, { id: `w${i}`, kind: 'wall', type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 1, y: 0 } }]));
+    applier.apply({ ...SCENE(), lighting: { ...LIGHTING(), walls } });
+    const state = view.atlasStore.getState();
+    expect(state.lighting.enabled).toBe(false);
+    expect(Object.keys(state.objects.walls)).toEqual([]);
+    expect(state.objects.fog.f1).toBeDefined();
+  });
+});

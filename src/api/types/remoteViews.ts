@@ -1,6 +1,7 @@
 import type { Disposer, ViewId } from './common';
 import type {
-  ConditionDefinition, DiceRollResult, GridState, InitiativeRules, InitiativeState, MeasurementSettings, ResourceDefinition,
+  ConditionDefinition, DiceRollResult, GridState, InitiativeRules, InitiativeState, LightSource, LightZone, MeasurementSettings,
+  ResourceDefinition, SceneLighting, WallSegment,
 } from './records';
 import type { TokenMove } from './tokens';
 import type { SceneSnapshot, ViewCamera } from './views';
@@ -13,12 +14,14 @@ export interface RemoteSceneInput {
    * 100,000 px, and a known `type` and `lineType`; anything else throws, so a grid Atlas could never finish drawing is never shown.
    */
   grid: GridState | null;
-  objects: SceneSnapshot['objects'];
+  objects: Pick<SceneSnapshot['objects'], 'tokens' | 'texts' | 'drawings' | 'fog'>;
   /** Token image URL by token id. A token's `notePath` and `statblockPath` are dropped: they name another vault's notes. */
   tokenImages: Readonly<Record<string, string | null>>;
   widgets: SceneSnapshot['widgets'];
   /** The initiative list shows whenever `entries` is non-empty. An entry's `statblockPath` is dropped, and an `imagePath` that is not an image URL shows no avatar. */
   initiative: InitiativeState;
+  /** The scene's lighting inputs, for a view that lights itself with Atlas's own engine; null or left out shows the scene unlit, as ever. */
+  lighting?: RemoteLightingInput | null;
 }
 
 /**
@@ -26,6 +29,26 @@ export interface RemoteSceneInput {
  * (they differ only on a scene that sets its own distance per cell).
  */
 export type RemoteMeasurementInput = Omit<MeasurementSettings, 'ruleDistance'> & { ruleDistance?: number };
+
+/**
+ * The scene's raw lighting inputs, for a remote view that lights itself with Atlas's own engine
+ * (as Atlas Online ships its `lighting` and `sight` inputs to a player page). The sight the view
+ * renders is its player's own: only the tokens of `RemotePlayerState.movableTokenIds` give sight,
+ * by the `vision` each shipped token carries — the view never reads a statblock. Everything here
+ * is the session owner's to send, and a view never saves any of it.
+ */
+export interface RemoteLightingInput {
+  /** The GM's lighting settings, verbatim (`SceneLighting`): `enabled` lights the scene. */
+  settings: SceneLighting;
+  /** The walls sight and light stop at. */
+  walls: Readonly<Record<string, WallSegment>>;
+  /** The lights that shine, tokens' carried lights included. */
+  lights: Readonly<Record<string, LightSource>>;
+  /** The ambient light zones; none where the scene has none. */
+  zones?: Readonly<Record<string, LightZone>>;
+  /** The viewed level's saved explored memory (a PNG data URL, coverage in the alpha channel); the view records further exploration locally and never saves it. */
+  exploredPng?: string | null;
+}
 
 export interface RemotePlayerState {
   movableTokenIds: readonly string[];

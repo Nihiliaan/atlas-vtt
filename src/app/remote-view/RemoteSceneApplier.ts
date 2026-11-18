@@ -7,16 +7,18 @@
  * the extension's objects. Writes are untracked: the remote store records no history anyway.
  */
 import type { StoreApi } from 'zustand';
-import type { RemoteSceneInput } from '../../api/types/remoteViews';
+import type { RemoteLightingInput, RemoteSceneInput } from '../../api/types/remoteViews';
 import { frozenCopy } from '../../api/frozen';
 import { sameValue } from '../utils/sameValue';
-import { isFogTooLarge, isRemoteImageUrl } from './remoteInput';
+import { isFogTooLarge, isLightingTooLarge, isRemoteImageUrl } from './remoteInput';
 import type { ViewAtlasState } from '../storeFactory';
 import { runUntracked } from '../stores/history';
 import type { DrawingStroke, TextElement, TokenEntity } from '../types';
 import type { FogOperation } from '../types/fogTypes';
 import type { GridState } from '../types/gridTypes';
 import type { InitiativeState } from '../types/initiativeTypes';
+import type { LightSource, LightZone, SceneLighting } from '../types/lightingTypes';
+import type { WallSegment } from '../types/wallTypes';
 import type { WidgetSettings } from '../types/widgetTypes';
 
 type RemoteStore = Pick<StoreApi<ViewAtlasState>, 'getState' | 'setState'>;
@@ -111,7 +113,10 @@ const COVER_ALL: Readonly<Record<string, FogOperation>> = frozenCopy({
   },
 });
 
-const OBJECT_KINDS = ['tokens', 'fog', 'texts', 'drawings'] as const;
+const OBJECT_KINDS = ['tokens', 'fog', 'texts', 'drawings', 'walls', 'lights', 'lightZones'] as const;
+
+/** The zones of a scene whose lighting inputs carry none (or none is shown). */
+const EMPTY_ZONES = Object.freeze({}) as Record<string, LightZone>;
 
 export class RemoteSceneApplier {
   /** The extension's tokens, copied once each; `tokens` places those copies, so writing again never reads the extension's. */
@@ -121,6 +126,13 @@ export class RemoteSceneApplier {
   private readonly fogCopies = new RecordMemo<FogOperation, FogOperation>();
   private readonly fog = new RecordMemo<FogOperation, FogOperation>();
   private tooLarge = false;
+  /** The scene's lighting geometry, copied once each record; shown while the scene carries it, the store's own empties while it does not. */
+  private readonly wallCopies = new RecordMemo<WallSegment, WallSegment>();
+  private readonly lightCopies = new RecordMemo<LightSource, LightSource>();
+  private readonly zoneCopies = new RecordMemo<LightZone, LightZone>();
+  private readonly lightingSettings = new KeptCopy<SceneLighting>();
+  private readonly exploredPng = new KeptCopy<string | null>();
+  private lightingTooLarge = false;
   private readonly texts = new RecordMemo<TextElement, TextElement>();
   private readonly drawings = new RecordMemo<DrawingStroke, DrawingStroke>();
   private readonly grid = new KeptCopy<GridState>();
@@ -128,6 +140,11 @@ export class RemoteSceneApplier {
   private readonly values = new KeptCopy<Readonly<Record<string, number>>>();
   private readonly initiative = new KeptCopy<InitiativeState>(initiativeWithoutVaultLinks);
   private readonly emptyInitiative: InitiativeState;
+  /** The fresh store's own records and lighting, shown again whenever the scene carries no lighting inputs. */
+  private readonly emptyWalls: Record<string, WallSegment>;
+  private readonly emptyLights: Record<string, LightSource>;
+  private readonly emptyZones: Record<string, LightZone>;
+  private readonly unlitLighting: ViewAtlasState['lighting'];
   private scene: RemoteSceneInput | null = null;
 
   /** Whether the scene shown last has more fog than a remote view replays, as counted on Atlas's own copy of it. */
@@ -146,6 +163,10 @@ export class RemoteSceneApplier {
   ) {
     // The fresh store's own empty records, shown while there is no scene.
     this.emptyInitiative = store.getState().initiative;
+    this.emptyWalls = store.getState().objects.walls;
+    this.emptyLights = store.getState().objects.lights;
+    this.emptyZones = store.getState().objects.lightZones ?? EMPTY_ZONES;
+    this.unlitLighting = store.getState().lighting;
   }
 
   /**
@@ -170,14 +191,14 @@ export class RemoteSceneApplier {
       if (key !== 'objects' && state[key] !== next[key]) Object.assign(update, { [key]: next[key] });
     }
     if (OBJECT_KINDS.some((kind) => state.objects[kind] !== next.objects[kind])) {
-      // Pins, walls, lights and sounds stay the store's own empty records.
-      update.objects = { ...state.objects, tokens: next.objects.tokens, fog: next.objects.fog, texts: next.objects.texts, drawings: next.objects.drawings };
+      // Pins and sounds stay the store's own records; the lighting geometry comes with the scene that lights itself.
+      update.objects = { ...state.objects, tokens: next.objects.tokens, fog: next.objects.fog, texts: next.objects.texts, drawings: next.objects.drawings, walls: next.objects.walls, lights: next.objects.lights, lightZones: next.objects.lightZones ?? EMPTY_ZONES };
     }
     if (Object.keys(update).length === 0) return;
     runUntracked(this.store, () => this.store.setState(update));
   }
 
-  private stateOf(scene: RemoteSceneInput): Pick<ViewAtlasState, 'mapPath' | 'mapLoaded' | 'isMapLoading' | 'background' | 'grid' | 'widgetSettings' | 'widgetValues' | 'initiative' | 'initiativeTrackerOpen'> & { objects: Pick<ViewAtlasState['objects'], (typeof OBJECT_KINDS)[number]> } {
+  private stateOf(scene: RemoteSceneInput): Pick<ViewAtlasState, 'mapPath' | 'mapLoaded' | 'isMapLoading' | 'background' | 'grid' | 'widgetSettings' | 'widgetValues' | 'initiative' | 'initiativeTrackerOpen' | 'lighting' | 'exploredMask'> & { objects: Pick<ViewAtlasState['objects'], (typeof OBJECT_KINDS)[number]> } {
     const images = scene.tokenImages;
     const imageOf = (id: string): string => (Object.hasOwn(images, id) ? images[id] ?? '' : '');
     const shownAt = (id: string): string => {
@@ -190,6 +211,9 @@ export class RemoteSceneApplier {
     const live = isFogTooLarge(scene);
     const fog = live ? {} : this.fogCopies.build(scene.objects.fog, () => '', copyRecord);
     this.tooLarge = live || isFogTooLarge({ objects: { ...scene.objects, fog }, background: scene.background });
+    // Lighting inputs over a remote view's caps are dropped whole, so the scene shows unlit rather than half lit.
+    const lighting: RemoteLightingInput | null = scene.lighting && !isLightingTooLarge(scene.lighting) ? scene.lighting : null;
+    this.lightingTooLarge = scene.lighting !== undefined && scene.lighting !== null && lighting === null;
     return {
       mapPath: this.mapPath,
       mapLoaded: true,
@@ -203,17 +227,23 @@ export class RemoteSceneApplier {
         fog: this.fog.build(this.tooLarge ? COVER_ALL : fog, () => '', (_id, record) => record),
         texts: this.texts.build(scene.objects.texts, () => '', copyRecord),
         drawings: this.drawings.build(scene.objects.drawings, () => '', copyRecord),
+        walls: lighting ? this.wallCopies.build(lighting.walls, () => '', copyRecord) : this.emptyWalls,
+        lights: lighting ? this.lightCopies.build(lighting.lights, () => '', copyRecord) : this.emptyLights,
+        lightZones: lighting ? this.zoneCopies.build(lighting.zones ?? EMPTY_ZONES as Record<string, LightZone>, () => '', copyRecord) : this.emptyZones,
       },
       widgetSettings: this.widgets.of(scene.widgets.settings),
       widgetValues: this.values.of(scene.widgets.values),
       initiative,
       initiativeTrackerOpen: initiative.entries.length > 0,
+      lighting: lighting ? this.lightingSettings.of(lighting.settings) : this.unlitLighting,
+      exploredMask: lighting ? this.exploredPng.of(lighting.exploredPng ?? null) : null,
     };
   }
 
   private emptyState(): ReturnType<RemoteSceneApplier['stateOf']> {
     const none = {};
     this.tooLarge = false;
+    this.lightingTooLarge = false;
     return {
       mapPath: null,
       mapLoaded: false,
@@ -225,11 +255,16 @@ export class RemoteSceneApplier {
         fog: this.fog.build(none, () => '', copyRecord),
         texts: this.texts.build(none, () => '', copyRecord),
         drawings: this.drawings.build(none, () => '', copyRecord),
+        walls: this.emptyWalls,
+        lights: this.emptyLights,
+        lightZones: this.emptyZones,
       },
       widgetSettings: this.widgets.of(EMPTY_WIDGETS),
       widgetValues: this.values.of(EMPTY_VALUES),
       initiative: this.emptyInitiative,
       initiativeTrackerOpen: false,
+      lighting: this.unlitLighting,
+      exploredMask: null,
     };
   }
 }

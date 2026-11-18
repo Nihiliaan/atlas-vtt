@@ -4,7 +4,7 @@
  * and in range; text stays text.
  */
 import { frozenCopy } from '../../api/frozen';
-import type { RemoteMeasurementInput, RemotePlayerState, RemoteSceneInput, RemoteStatus } from '../../api/types/remoteViews';
+import type { RemoteLightingInput, RemoteMeasurementInput, RemotePlayerState, RemoteSceneInput, RemoteStatus } from '../../api/types/remoteViews';
 import { gridProblem } from '../grid/gridLimits';
 import { isValidConeAngle, type MeasurementSettings } from '../grid/measurementFormat';
 
@@ -23,6 +23,14 @@ export const REMOTE_FOG_OP_POINTS_MAX = 10_000;
 export const REMOTE_DICE_LOG_MAX = 100;
 /** The most characters a dice look id may have. */
 export const REMOTE_LOOK_ID_MAX = 300;
+/** The most walls the lighting inputs of a remote scene carry (Atlas Online's own cap). */
+export const REMOTE_WALLS_MAX = 20_000;
+/** The most lights the lighting inputs of a remote scene carry (Atlas Online's own cap). */
+export const REMOTE_LIGHTS_MAX = 2_000;
+/** The most ambient light zones the lighting inputs of a remote scene carry. */
+export const REMOTE_ZONES_MAX = 1_000;
+/** The most characters the explored memory's PNG data URL may take. */
+export const REMOTE_EXPLORED_PNG_MAX = 2_000_000;
 
 /** The radius a fog brush may have: the map's longer side, or the largest side a remote map may have while its size is unknown. */
 function brushRadiusMax(background: RemoteSceneInput['background']): number {
@@ -86,7 +94,7 @@ function ownEntries(value: unknown): Record<string, unknown> | null {
  * token image URLs and the grid are copied; the records are kept by reference and copied (frozen) when shown.
  */
 function takenScene(scene: Record<string, unknown>): Record<string, unknown> {
-  const { background, grid, objects, widgets, tokenImages, initiative } = scene;
+  const { background, grid, objects, widgets, tokenImages, initiative, lighting } = scene;
   const kinds = ownEntries(objects);
   const records = kinds && Object.fromEntries(OBJECT_KINDS.map((kind) => [kind, ownEntries(kinds[kind])]));
   return {
@@ -96,6 +104,7 @@ function takenScene(scene: Record<string, unknown>): Record<string, unknown> {
     tokenImages: ownEntries(tokenImages),
     widgets: isObject(widgets) ? { settings: widgets.settings, values: widgets.values } : null,
     initiative,
+    lighting: takenLighting(lighting),
   };
 }
 
@@ -127,6 +136,45 @@ export function checkedScene(input: unknown): RemoteSceneInput | null {
   const gridError = scene.grid === null ? null : gridProblem(scene.grid, { width: background.width as number, height: background.height as number });
   if (gridError) fail('setScene', gridError);
   return scene as unknown as RemoteSceneInput;
+}
+
+/**
+ * Whether the scene's lighting inputs are more than a remote view carries: more than `REMOTE_WALLS_MAX` walls,
+ * `REMOTE_LIGHTS_MAX` lights or `REMOTE_ZONES_MAX` zones, or an explored memory PNG over `REMOTE_EXPLORED_PNG_MAX`.
+ * Such inputs are dropped whole (the scene shows as unlit, lit only by the fog the owner drew); nothing throws.
+ */
+export function isLightingTooLarge(lighting: RemoteLightingInput): boolean {
+  return Object.keys(lighting.walls ?? {}).length > REMOTE_WALLS_MAX
+    || Object.keys(lighting.lights ?? {}).length > REMOTE_LIGHTS_MAX
+    || Object.keys(lighting.zones ?? {}).length > REMOTE_ZONES_MAX
+    || (typeof lighting.exploredPng === 'string' && lighting.exploredPng.length > REMOTE_EXPLORED_PNG_MAX);
+}
+
+/** The lighting inputs, read once and checked; throws on a malformed one, so the scene is refused whole. */
+function takenLighting(lighting: unknown): RemoteLightingInput | null | undefined {
+  if (lighting === undefined || lighting === null) return lighting;
+  if (!isObject(lighting) || !isObject(lighting.settings) || typeof lighting.settings.enabled !== 'boolean') {
+    throw new Error('"lighting" must be a RemoteLightingInput with lighting settings that say whether the scene is lit');
+  }
+  const walls = ownEntries(lighting.walls);
+  const lights = ownEntries(lighting.lights);
+  if (walls === null || lights === null) throw new Error('"lighting.walls" and "lighting.lights" must be records');
+  let zones: Record<string, unknown> | undefined;
+  if (lighting.zones !== undefined && lighting.zones !== null) {
+    const entries = ownEntries(lighting.zones);
+    if (entries === null) throw new Error('"lighting.zones" must be a record');
+    zones = entries;
+  }
+  if (lighting.exploredPng !== undefined && lighting.exploredPng !== null && !isRemoteImageUrl(lighting.exploredPng)) {
+    throw new Error('"lighting.exploredPng" must be a blob:, data: or https: URL, or null');
+  }
+  return {
+    settings: lighting.settings as unknown as RemoteLightingInput['settings'],
+    walls: walls as unknown as RemoteLightingInput['walls'],
+    lights: lights as unknown as RemoteLightingInput['lights'],
+    ...(zones !== undefined && { zones: zones as unknown as NonNullable<RemoteLightingInput['zones']> }),
+    exploredPng: lighting.exploredPng ?? null,
+  };
 }
 
 function isMeasurement(value: unknown): value is RemoteMeasurementInput {
