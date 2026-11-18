@@ -1,5 +1,10 @@
 import React from 'react';
 import { icons } from 'lucide-react';
+function lucideIcon(name: string): React.ComponentType<{ className?: string }> | undefined {
+  const pascal = name.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
+  return (icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[pascal] ?? (icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[name];
+}
+
 import type { ToolbarItem } from '../../api/types/ui';
 import { ToolButton } from '../packages/components/primitives/ToolButton';
 import { TooltipProvider } from '../packages/components/primitives/tooltip';
@@ -18,7 +23,6 @@ import { viewContextOf } from './viewContext';
 export function ExtensionToolbarItems(): React.ReactElement | null {
   const entries = useSlot(toolbarSlot);
   const { view } = useAtlasUI();
-  console.log('[EXT-TB] render | entries:', entries.length, '| viewId:', view?.viewId ?? null, '| kind:', view ? view.getViewType() : null);
   if (entries.length === 0) return null;
   return (
     <TooltipProvider delayDuration={300}>
@@ -38,7 +42,7 @@ function ExtensionToolbarButton({ owner, item }: { owner: string; item: ToolbarI
   const ctx = viewContextOf(view, store);
   if (!(item.views ?? ['map']).includes(ctx.kind)) return null;
   if (item.isVisible && !safely(owner, `toolbar item "${item.id}" isVisible`, () => item.isVisible?.({ ...ctx, ownRemote: false }), false)) return null;
-  const Icon = (icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[item.icon] ?? icons.Puzzle;
+  const Icon = lucideIcon(item.icon) ?? icons.Puzzle;
   const active = item.isActive ? safely(owner, `toolbar item "${item.id}" isActive`, () => item.isActive?.(ctx), false) === true : false;
   const badge = item.badge ? safely(owner, `toolbar item "${item.id}" badge`, () => item.badge?.(ctx), null) : null;
   return (

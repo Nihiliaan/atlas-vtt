@@ -98,7 +98,9 @@ export function extensionTokenMenuEntries(
 /** One lucide icon by its name; the puzzle piece for a name Atlas does not know. */
 function iconNode(name: string | undefined): React.ReactNode | null {
   if (!name) return null;
-  const Icon = (icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[name];
+  const pascal = name.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
+  const Icon = (icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[pascal]
+    ?? (icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[name];
   return Icon ? React.createElement(Icon, { className: 'atlas-ext-menu-icon' }) : null;
 }
 
