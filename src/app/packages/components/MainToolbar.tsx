@@ -15,6 +15,7 @@ import { Toggle } from "./primitives/Toggle"
 import { isAtlasToolAvailable } from "../../tools/toolAvailability"
 import { availableToolbarControls, DEFAULT_TOOLBAR_ORDER } from "../../toolbar/toolbarCatalog"
 import { ResponsiveToolbar } from "./toolbar/ResponsiveToolbar"
+import { useExtensionToolbarBodies } from "../../extensions/toolbarBodies"
 import { useToolbarHotkeys } from "./toolbar/useToolbarHotkeys"
 import { useToolbarLayout } from "./toolbar/useToolbarLayout"
 import { TOOLBAR_CONTROL_ITEMS } from "./toolbar/toolbarControls"
@@ -160,7 +161,13 @@ export const MainToolbar = forwardRef<HTMLDivElement, MainToolbarProps>(({ viewI
   // The player view's bar ignores the GM's layout.
   const available = availableToolbarControls(!dm)
   const order = (dm ? layout.order : DEFAULT_TOOLBAR_ORDER).filter((id) => available.has(id))
-  const items: ResponsiveToolbarItem[] = order.map((id) => ({ id, ...TOOLBAR_CONTROL_ITEMS[id](ctx) }))
+  // The extensions' toolbar items (ui.addToolbarItem), where the stock stand-in used to put them.
+  const extensionItems = useExtensionToolbarBodies(viewId ?? '', !dm)
+  const items: ResponsiveToolbarItem[] = [
+    ...order.map((id) => ({ id, ...TOOLBAR_CONTROL_ITEMS[id](ctx) })),
+    // Editor mode arranges Atlas's own controls only.
+    ...(!editing ? extensionItems : []),
+  ]
   const editor = useToolbarEditor({ access: layoutAccess, store: editStore, items, available, hotkeyLabel, editing, stop: stopEditing })
   const hiddenIds: ReadonlySet<string> = layout.hidden
   const publishedEdit = editing ? editor.api : null

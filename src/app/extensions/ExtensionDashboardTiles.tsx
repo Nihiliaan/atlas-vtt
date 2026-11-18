@@ -1,12 +1,8 @@
 import React from 'react';
-import { icons } from 'lucide-react';
-function lucideIcon(name: string): React.ComponentType<{ className?: string }> | undefined {
-  const pascal = name.split('-').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join('');
-  return (icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[pascal] ?? (icons as unknown as Record<string, React.ComponentType<{ className?: string }>>)[name];
-}
-
+import { Puzzle } from 'lucide-react';
 import { dashboardSlot } from './slots';
 import { safely } from './SlotRegistry';
+import { lucideIcon } from './lucideIcon';
 import { useSlot } from './useSlot';
 
 /**
@@ -20,7 +16,7 @@ export function ExtensionDashboardTiles(): React.ReactElement | null {
   return (
     <>
       {entries.map(({ owner, item }) => {
-        const Icon = lucideIcon(item.icon) ?? icons.Puzzle;
+        const Icon = lucideIcon(item.icon) ?? Puzzle;
         return (
           <button
             key={`${owner}:${item.id}`}
