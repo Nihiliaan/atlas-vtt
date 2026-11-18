@@ -1,8 +1,8 @@
 import type { ViewCamera } from '../../app/services/presentedCamera';
 import type { Disposer, ViewId } from './common';
 import type {
-  BackgroundState, DrawingStroke, FogOperation, GridState, InitiativeState, SceneLighting,
-  TextElement, TokenEntity, WidgetSettings, WidgetValues,
+  BackgroundState, DrawingStroke, FogOperation, GridState, InitiativeState, LightSource, LightZone,
+  SceneLighting, TextElement, TokenEntity, WallSegment, WidgetSettings, WidgetValues,
 } from './records';
 
 export type { ViewCamera };
@@ -34,12 +34,31 @@ export interface SceneSnapshot {
     readonly texts: Readonly<Record<string, TextElement>>;
     readonly drawings: Readonly<Record<string, DrawingStroke>>;
     readonly fog: Readonly<Record<string, FogOperation>>;
+    /**
+     * The lit scene's raw lighting geometry. Beyond the vendor snapshot's shape (a deliberate
+     * deviation, recorded in HANDOFF): a session owner ships these to players that render the
+     * scene's lighting themselves (Atlas native lighting on their own engine), as Atlas Online
+     * ships its `lighting` and `sight` inputs.
+     */
+    readonly walls: Readonly<Record<string, WallSegment>>;
+    readonly lights: Readonly<Record<string, LightSource>>;
+    readonly lightZones: Readonly<Record<string, LightZone>>;
   };
   readonly widgets: { readonly settings: WidgetSettings; readonly values: WidgetValues };
   readonly initiative: InitiativeState;
   readonly initiativeTrackerOpen: boolean;
-  /** Never sent to players by Atlas Online; read only to decide (with `lighting.playerVisibility`). */
+  /**
+   * The GM's lighting settings. Beyond the vendor snapshot's note ("never send them to players"),
+   * a session owner now may ship them to players that render lighting natively (a deliberate
+   * deviation, recorded in HANDOFF); decide by them where the renderer is not Atlas's own.
+   */
   readonly lighting: SceneLighting;
+  /**
+   * The viewed level's saved explored memory (a PNG data URL, coverage in the alpha channel);
+   * null while none is saved. A session owner ships it so a player's own engine starts from the
+   * GM's memory; the player records further exploration locally and never saves it anywhere.
+   */
+  readonly exploredPng: string | null;
 }
 
 export interface ViewsApi {

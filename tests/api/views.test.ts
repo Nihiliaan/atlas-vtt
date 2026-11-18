@@ -37,7 +37,7 @@ describe('views', () => {
     expect(snapshot.mapSize).toEqual({ width: 1000, height: 500 });
   });
 
-  it('a snapshot passes the store records by reference and carries no pins, walls, lights or audio', () => {
+  it('a snapshot passes the store records by reference, with the lighting geometry the session owner ships', () => {
     const view = fakeView('v1');
     const { api } = setup([view]);
     loadMap(view);
@@ -46,10 +46,14 @@ describe('views', () => {
     expect(snapshot.objects.fog).toBe(state.objects.fog);
     expect(snapshot.objects.texts).toBe(state.objects.texts);
     expect(snapshot.objects.drawings).toBe(state.objects.drawings);
+    expect(snapshot.objects.walls).toBe(state.objects.walls);
+    expect(snapshot.objects.lights).toBe(state.objects.lights);
+    expect(snapshot.objects.lightZones).toEqual({});
     expect(snapshot.widgets.settings).toBe(state.widgetSettings);
     expect(snapshot.lighting).toBe(state.lighting);
     expect(snapshot.grid).toBe(state.grid);
-    expect(Object.keys(snapshot.objects).sort()).toEqual(['drawings', 'fog', 'texts', 'tokens']);
+    expect(snapshot.exploredPng).toBeNull();
+    expect(Object.keys(snapshot.objects).sort()).toEqual(['drawings', 'fog', 'lightZones', 'lights', 'texts', 'tokens', 'walls']);
     expect(Object.isFrozen(snapshot)).toBe(true);
   });
 

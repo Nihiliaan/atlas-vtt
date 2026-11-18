@@ -4,6 +4,8 @@ export type { FogBrushStroke, FogLassoFill, FogOperation, FogRectangleFill } fro
 export type { GridState } from '../../app/types/gridTypes';
 export type { InitiativeEntry, InitiativeState } from '../../app/types/initiativeTypes';
 export type { InitiativeRules } from '../../app/types/initiativeRulesTypes';
+export type { LightEmission, LightSource, LightZone } from '../../app/types/lightingTypes';
+export type { WallSegment } from '../../app/types/wallTypes';
 export type { SceneLighting } from '../../app/types/lightingTypes';
 export type { AnyWidget, ClockWidget, CounterWidget, TimerWidget, WidgetSettings } from '../../app/types/widgetTypes';
 export type { CollectionGridDefaults, ConditionDefinition } from '../../app/types/collectionSettingsTypes';
