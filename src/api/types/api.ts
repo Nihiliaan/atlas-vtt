@@ -47,4 +47,5 @@ export interface AtlasExtension {
   readonly tokens: TokensApi;
   /** Set only while this Atlas has the `remote-view` capability (`api.has('remote-view')`). */
   readonly remoteViews?: RemoteViewsApi;
+  readonly ui: UiApi;
 }
