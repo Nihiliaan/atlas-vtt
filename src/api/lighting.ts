@@ -37,6 +37,8 @@ const WATCHED = ['lighting', 'exploredMask', 'exploredEdits', 'isMapLoading', 'm
 
 export function lightingApi(tracker: ViewTracker, disposers: DisposerSet): LightingApi {
   return Object.freeze({
+    // The superset marker: this Atlas's snapshots ship the scene's raw lighting inputs.
+    nativeLighting: true as const,
     playerVisibility: (viewId: ViewId): PlayerVisibility => {
       const view = tracker.view(viewId);
       if (!view) return PENDING;

@@ -55,4 +55,11 @@ export interface LightingApi {
    * load state). Runs guarded; ends when the view closes. An unknown view gives a disposer that does nothing.
    */
   watch(viewId: ViewId, listener: () => void): Disposer;
+  /**
+   * Beyond the vendor shape (a deliberate superset, recorded as a deviation): true when this Atlas's scene
+   * snapshots ship the raw lighting inputs (`SceneSnapshot.objects.walls` and friends), so a session owner
+   * lights the scene on the player's own engine instead of asking for the visibility answer. A lighting
+   * namespace without it is not this Atlas's, whatever else it answers.
+   */
+  readonly nativeLighting: true;
 }
