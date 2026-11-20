@@ -343,3 +343,24 @@ Maps exported with their walls, doors and lights: `.dd2vtt`, `.uvtt`, `.df2vtt` 
 - **Mapping**: each wall line and object outline gives one solid segment per pair of points, with one `chainId` per line. A closed portal is a closed door between its two ends; an open portal is a window in Dungeondraft (it stops movement, not light or sight) and is skipped. A light ends at its range in cells times the collection's `unitDistance` (band collections alike), capped at `maxLightRange`, and is bright to half of that; it is a `custom` light, and one without range is skipped. `baked_lighting` imports the lights switched off (`hidden`) on a scene in daylight. Ambient light is the Rec. 709 luma of `ambient_light`, daylight when the file names none. Dynamic lighting is on.
 - **One step** (`writeImport`): the image, its thumbnail, the `.atlasmap` (built by `newSceneFile`, which the New scene dialog shares), both record files and one `commitAssetTransfer` happen inside `assetService.runExclusive`, where the collection is read again, and a failure takes every file back before the lock is released. The map and the scene share a name; a taken name is numbered.
 - **Tests**: `tests/unit/uvtt*.test.ts(x)` with hand-written files (`tests/fixtures/uvttFiles.ts`); `tests/gpu/uvttImport.gpu.test.ts` runs the import with the real image workers.
+
+## Mouse events during a drag (chorded buttons)
+
+A secondary click while the primary button is held (a right-click mid-drag) never reaches the pointer events. With the primary button down, Chromium sends no second button's `pointerdown`, `pointerup` or `pointercancel` on the same pointer — verified on Electron 138: only the compatibility **mouse events** arrive, `mousedown` (`button: 2`, `buttons: 3` — both buttons in the mask), `mouseup`, `auxclick` and `contextmenu`. With no button held, the same right-click sends the normal pointer events. A macOS Ctrl+click is a primary press (`isCtrlClick`), so it is never chorded and always takes the pointer path.
+
+Consequences for map interactions:
+
+- A handler that waits for a right-click on the pointer events (viewport `pointerdown` with `isSecondaryPress`, `pixi/utils/pointerButtons.ts`) never fires mid-drag. Anything that must react to a right-click **during** a drag listens on the canvas's DOM `mousedown` instead (`TokenRenderer.onCanvasMouseDown`, the drag ruler's waypoint); the two paths are complementary and `DragRuler.addWaypoint`'s guards make a double take harmless.
+- A released second button sends no `pointerup` either, so a drag does not end because of it; `InteractionController.onPointerUp` still filters non-primary releases (`isPrimaryPress`) for the macOS Ctrl+click.
+- Do not guess these paths from the spec or from other browsers: instrument the real window and read what arrives (below).
+
+## Debugging map interactions on the live window
+
+Pixi interactions have no DOM to assert, synthetic DOM events miss pixi's dispatch, and CDP's `Input.dispatchMouseEvent` behaves differently from a real mouse (and `Page.captureScreenshot` hangs on the GPU-accelerated page). The productive loop, proven on the right-click waypoint bug:
+
+1. **The user operates the real mouse; you record behind it.** Connect to the Obsidian window's CDP port (`--remote-debugging-port=9223`, targets at `http://127.0.0.1:9223/json/list`, speak over one `webSocketDebuggerUrl`) and inject capture-phase probes on `window`: every `pointer*` and `mouse*` event with `type`, `button`, `buttons`, rounded `clientX/Y`, and the target's tag and class; plus `window.addEventListener('error', …)` and the app's own custom events (e.g. `atlas-tokens-drag-update` proves a drag is alive).
+2. **Record at the outermost layer first.** A probe on `window` capture sees every event whatever inner handlers `stopPropagation`; a probe on the canvas that hears nothing while `window` hears the event tells you the layer the interaction dies at in one comparison.
+3. **Add one-line `console.log` guards in the suspect branches** (build, deploy, then read them through `Runtime.consoleAPICalled`): which branch ran, and every guard's value. Remove them before the final commit.
+4. Hot reload clears `window` state mid-experiment: make the probe idempotent (drop old listeners, rebuild the record object) and re-arm before each round.
+
+`.temp/cdp-lib.mjs` and the probe scripts from that session are the templates (git-ignored).
