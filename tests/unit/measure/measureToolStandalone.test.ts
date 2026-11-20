@@ -28,10 +28,12 @@ function standalone(): {
   kept: KeptMeasure[];
   map: Container;
   viewport: Viewport;
-  pointer(type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number): void;
+  pointer(type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number, button?: number): void;
   key(key: string): void;
   /** A right button's press on the canvas itself: the chorded mousedown a drag's right-click arrives as. */
   rightDown(): void;
+  /** A right button's press and its release in place: the click that ends a measurement placed click by click. */
+  rightClick(): void;
   destroy(): void;
 } {
   const restoreGraphics = stubJsdomGraphics();
@@ -76,9 +78,9 @@ function standalone(): {
   const boundary = new EventBoundary(viewport);
   return {
     tool, kept, map, viewport,
-    pointer(type, x, y): void {
+    pointer(type, x, y, button = 0): void {
       const event = new FederatedPointerEvent(boundary);
-      event.button = 0;
+      event.button = button;
       event.global.set(x, y);
       viewport.emit(type, event);
     },
@@ -88,6 +90,13 @@ function standalone(): {
     rightDown(): void {
       const canvas = viewport.options.events.domElement as unknown as HTMLCanvasElement;
       canvas.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 3, bubbles: true, cancelable: true }));
+    },
+    rightClick(): void {
+      const event = new FederatedPointerEvent(boundary);
+      event.button = 2;
+      event.global.set(0, 0);
+      viewport.emit('pointerdown', event);
+      viewport.emit('pointerup', event);
     },
     destroy(): void {
       input.destroy();
@@ -151,14 +160,30 @@ describe('the measure tool without a view\'s store', () => {
     expect(s.kept).toEqual([{ id: 'own0', kind: 'measure', shape: 'ruler', points: [{ x: 490, y: 105 }, { x: 630, y: 175 }] }]);
   });
 
-  it('ends a measurement placed click by click on a right-click, as Enter does', () => {
+  it('ends a measurement placed click by click on a right-click released in place, as Enter does', () => {
     const s = (tool = standalone());
     s.tool.keep = true;
     s.pointer('pointerdown', 105, 105);
     s.pointer('pointerup', 105, 105);
     s.pointer('pointermove', 315, 105);
-    s.rightDown();
+    s.rightClick();
     expect(s.kept).toEqual([{ id: 'own0', kind: 'measure', shape: 'ruler', points: [{ x: 105, y: 105 }, { x: 315, y: 105 }] }]);
+  });
+
+  it('keeps a measurement placed click by click while the right button pans, and ends it where the pointer came to rest', () => {
+    const s = (tool = standalone());
+    s.tool.keep = true;
+    s.pointer('pointerdown', 105, 105);
+    s.pointer('pointerup', 105, 105);
+    s.pointer('pointermove', 315, 105);
+    // A right press that drags away is the viewport's pan: nothing is placed, and the end follows the pointer.
+    s.pointer('pointerdown', 315, 105, 2);
+    s.pointer('pointermove', 500, 300, 2);
+    s.pointer('pointerup', 500, 300, 2);
+    expect(s.kept).toEqual([]);
+    s.pointer('pointermove', 455, 105);
+    s.rightClick();
+    expect(s.kept).toEqual([{ id: 'own0', kind: 'measure', shape: 'ruler', points: [{ x: 105, y: 105 }, { x: 455, y: 105 }] }]);
   });
 
   it('rounds a square\'s far corner to the grid\'s eight ways, so its sides run along the grid\'s lines', () => {

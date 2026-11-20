@@ -3,6 +3,8 @@ import type { Viewport } from 'pixi-viewport';
 import type { Measurement, MeasureShapeKind } from '../../measure/measureTypes';
 import type { Point } from '../../types/visionTypes';
 import { isHandled } from '../utils/handledEvents';
+import { watchClick } from '../utils/clickRelease';
+import { isSecondaryPress } from '../utils/pointerButtons';
 import { MEASURE_DRAG_THRESHOLD, MeasureGesture, type GestureResult } from './measureGesture';
 
 /** A press this soon after the click that ended a measurement, in the same place, is that click's second (a double click) and measures nothing. */
@@ -83,12 +85,18 @@ export class MeasureInput {
     return this.gesture.active;
   }
 
+  /** A measurement placed click by click waits between its clicks: a right-click then ends it. */
+  get placing(): boolean {
+    return this.gesture.active && this.pressedAt === null;
+  }
+
   /** Listens to the pointer, or stops and drops the measurement under way. */
   setEnabled(enabled: boolean): void {
     if (enabled === this.enabled) return;
     this.enabled = enabled;
     const change = enabled ? 'on' : 'off';
     this.viewport[change]('pointerdown', this.onPointerDown);
+    this.viewport[change]('pointerdown', this.onRightDown);
     this.viewport[change]('pointermove', this.onPointerMove);
     this.viewport[change]('pointerup', this.onPointerUp);
     this.viewport[change]('pointerupoutside', this.onPointerUp);
@@ -157,6 +165,18 @@ export class MeasureInput {
 
   /** The browser took the pointer away (a touch that became a system gesture): its measurement is dropped. */
   private readonly onPointerCancel = (): void => this.cancel();
+
+  /**
+   * A right-click while a measurement placed click by click waits ends it, as Enter does — but
+   * only where the button is released in place: pressed elsewhere, the right button is the
+   * viewport's to pan with. The pointer events tell of a right press here; a right-click while the
+   * primary button holds a drag never comes this far, and corners through the canvas's mousedown.
+   */
+  private readonly onRightDown = (e: FederatedPointerEvent): void => {
+    if (!isSecondaryPress(e) || !this.placing || isHandled(e)) return;
+    e.stopPropagation();
+    watchClick(this.viewport, e, () => this.apply(this.gesture.finish(), false));
+  };
 
   /** The window lost focus, or the GM turned to something else: the measurement under way is dropped. */
   private readonly drop = (): void => this.cancel();
@@ -266,17 +286,16 @@ export class MeasureInput {
   }
 
   /**
-   * The right button's two duties while a measurement is under way, both heard here because the
-   * pointer events tell of a second button only through this compatibility `mousedown` while the
-   * first is held. With the primary button down — a drag measuring a stretch — it corners the
-   * ruler, as Space does. Between the clicks of a measurement placed click by click it ends the
-   * measurement, as Enter does. With nothing being measured, a right-drag stays the viewport's pan.
+   * The right-click of a drag, heard here because the pointer events tell of a second button only
+   * through this compatibility `mousedown` while the first is held: it corners the ruler, as Space
+   * does. A measurement placed click by click is ended by its own right-click instead, through the
+   * viewport's pointer events (`onRightDown`); with nothing being measured, a right-drag is the
+   * viewport's pan.
    */
   private readonly onCanvasMouseDown = (event: MouseEvent): void => {
-    if (event.button !== 2 || !this.gesture.active) return;
+    if (event.button !== 2 || !this.gesture.active || this.pressedAt === null) return;
     event.preventDefault();
-    if (this.pressedAt) this.apply(this.gesture.corner(), false);
-    else this.apply(this.gesture.finish(), false);
+    this.apply(this.gesture.corner(), false);
   };
 
   private release(): void {

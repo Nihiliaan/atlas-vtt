@@ -66,6 +66,11 @@ export function wireLightingPointer(tokens: TokenRenderer, { lights, editor, mod
   });
   tokens.setWallDoubleClickHandler(() => (modes.active ? modes.doubleClick() : editor.doubleClick()));
   tokens.setWallContextMenuHandler((x, y, screenX, screenY) => {
+    // A chain being drawn corner by corner ends where its right-click is released in place; a right-drag pans, and a chain at rest opens the wall menu.
+    if (editor.shown && editor.drawingChain) {
+      editor.finishChain();
+      return;
+    }
     if (editor.shown && (!modes.active || roomsAtRest())) wallMenu(x, y, screenX, screenY);
   });
   tokens.setWallCursorProvider((x, y) => {

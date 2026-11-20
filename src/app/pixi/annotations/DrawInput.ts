@@ -3,7 +3,8 @@ import type { Viewport } from 'pixi-viewport';
 import type { MadeShape } from '../../annotations/madeDrawing';
 import type { Point } from '../../types/visionTypes';
 import { hearPressesLast, isHandled } from '../utils/handledEvents';
-import { isPrimaryPress } from '../utils/pointerButtons';
+import { watchClick } from '../utils/clickRelease';
+import { isPrimaryPress, isSecondaryPress } from '../utils/pointerButtons';
 import { DRAW_DRAG_THRESHOLD, DrawGesture, sweeps, type DrawGestureResult, type DrawPointer, type GestureMode } from './drawGesture';
 
 /** A press this soon after the click that ended a shape, in the same place, is that click's second (a double click) and draws nothing. */
@@ -89,12 +90,18 @@ export class DrawInput {
     return this.gesture.active;
   }
 
+  /** A shape placed click by click waits between its clicks: a right-click then ends it. */
+  get placing(): boolean {
+    return this.gesture.active && this.pressedAt === null;
+  }
+
   /** Listens to the pointer, or stops and ends the gesture under way. */
   setEnabled(enabled: boolean): void {
     if (enabled === this.enabled) return;
     this.enabled = enabled;
     const change = enabled ? 'on' : 'off';
     this.viewport[change]('pointerdown', this.onPointerDown);
+    this.viewport[change]('pointerdown', this.onRightDown);
     this.viewport[change]('pointermove', this.onPointerMove);
     this.viewport[change]('pointerup', this.onPointerUp);
     this.viewport[change]('pointerupoutside', this.onPointerUp);
@@ -116,6 +123,18 @@ export class DrawInput {
     this.setEnabled(false);
     this.release();
   }
+
+  /**
+   * A right-click while a shape placed click by click waits ends it, as Enter does — but only
+   * where the button is released in place: pressed elsewhere, the right button is the viewport's
+   * to pan with. The pointer events tell of a right press here; a right-click while the primary
+   * button holds a drag never comes this far, and corners through the canvas's mousedown.
+   */
+  private readonly onRightDown = (e: FederatedPointerEvent): void => {
+    if (!isSecondaryPress(e) || !this.placing || isHandled(e)) return;
+    e.stopPropagation();
+    watchClick(this.viewport, e, () => this.apply(this.gesture.finish(), false));
+  };
 
   private readonly onPointerDown = (e: FederatedPointerEvent): void => {
     // Any other button is the viewport's, and a pin, door badge, light marker or handle may have taken the press.
@@ -324,17 +343,16 @@ export class DrawInput {
   }
 
   /**
-   * The right button's two duties while a shape is under way, both heard here because the pointer
-   * events tell of a second button only through this compatibility `mousedown` while the first is
-   * held. With the primary button down — a line being drawn by dragging — it corners the line, as
-   * Space does. Between the clicks of a shape placed click by click it ends the shape, as Enter
-   * does. With nothing being drawn, a right-drag stays the viewport's pan.
+   * The right-click of a drag, heard here because the pointer events tell of a second button only
+   * through this compatibility `mousedown` while the first is held: it corners the line, as Space
+   * does. A shape placed click by click is ended by its own right-click instead, through the
+   * viewport's pointer events (`onRightDown`); with nothing being drawn, a right-drag is the
+   * viewport's pan.
    */
   private readonly onCanvasMouseDown = (event: MouseEvent): void => {
-    if (event.button !== 2 || !this.gesture.active) return;
+    if (event.button !== 2 || !this.gesture.active || this.pressedAt === null) return;
     event.preventDefault();
-    if (this.pressedAt) this.apply(this.gesture.corner(), false);
-    else this.apply(this.gesture.finish(), false);
+    this.apply(this.gesture.corner(), false);
   };
 
   private release(): void {

@@ -228,16 +228,25 @@ export class WallEditor {
     return mode === 'point-to-point' && subMode === 'draw';
   }
 
-  private get drawingChain(): boolean {
+  /** A chain of walls is being drawn corner by corner: a right-click ends it, as a double click does. */
+  get drawingChain(): boolean {
     return this.drawsChains && this.tool.isCurrentlyDrawing();
   }
 
-  /** The chain's next corner, on the wall end close by unless `free`, else on the grid, else where the pointer is. A click on its last corner adds nothing, and one that closes the chain on its first ends it. */
+  /** Ends the chain being drawn, keeping what it has. */
+  finishChain(): void {
+    this.tool.finishChain();
+  }
+
+  /** The chain's next corner, on the wall end close by unless `free`, else on the grid, else where the pointer is. A click on its last corner ends the chain, and one that closes the chain on its first ends it. */
   private placeCorner(point: Point, shift: boolean, free: boolean): void {
     const at = this.cornerAt(point, free);
     const chain = this.tool.getCurrentChain();
     const same = (other: Point | undefined): boolean => !!other && other.x === at.x && other.y === at.y;
-    if (same(chain[chain.length - 1])) return;
+    if (same(chain[chain.length - 1])) {
+      this.finishChain();
+      return;
+    }
     this.tool.addVertex(at.x, at.y, shift && !same(chain[0]));
   }
 

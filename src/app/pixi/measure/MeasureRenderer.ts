@@ -158,6 +158,11 @@ export class MeasureRenderer {
     return [this.handles.layer, this.layer.gmMarks, this.ranges.view];
   }
 
+  /** A measurement placed click by click waits between its clicks: its right-click ends it (`MeasureInput`). */
+  public get placing(): boolean {
+    return this.input.placing;
+  }
+
   /** The map's size, by which the lighting seals its walls: areas stop at the same walls. */
   public set mapBounds(bounds: (() => MapBounds | null) | null) {
     this.scene.bounds = bounds;

@@ -1654,6 +1654,13 @@ export class TokenRenderer {
     this.placementActive = active;
   }
 
+  /** A measurement or shape placed click by click waits between its clicks: its right-click ends it (`MeasureInput`, `DrawInput`). */
+  private gesturePlacing: () => boolean = () => false;
+
+  public setGesturePlacingGuard(placing: () => boolean): void {
+    this.gesturePlacing = placing;
+  }
+
   /**
    * `token` drawn as it will look once placed, by the factory that draws placed tokens, for the GM's
    * hand (`TokenPlacer`). It holds its art until released.
@@ -1892,6 +1899,12 @@ export class TokenRenderer {
 
     // ── Right-click: check walls, door badges and pins ──────────────────
     if (isSecondaryPress(e)) {
+      // A right-click while a measurement or shape placed click by click waits belongs to that
+      // gesture (it ends where released, `MeasureInput`/`DrawInput`), and opens no menu
+      if (this.gesturePlacing()) {
+        markHandled(e);
+        return;
+      }
       // A right-click while tokens are dragged adds a waypoint to their measured path, and opens no menu
       // (the viewport's drag plugin is paused mid-drag, so the press cannot pan either)
       if (this.interactionController.isDraggingTokens() && this.interactionController.addWaypoint()) {
