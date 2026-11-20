@@ -1889,17 +1889,21 @@ export class TokenRenderer {
   private onViewportPointerDown = (e: FederatedPointerEvent): void => {
     // PIXI v8 reuses FederatedPointerEvent objects — clear custom flags from previous events
     resetHandled(e);
+    // While the key that selects is held, a Ctrl+click on macOS is a selection's press, not a
+    // secondary click: it takes a drawing or a wall like the Select mode's own press does.
+    const selecting = this.store.getState().tempSelect;
     // A Ctrl+click on macOS is a secondary click whichever of Ctrl and the button is let go first: no tool takes its press or its tap
-    if (isCtrlClick(e)) markHandled(e);
+    if (isCtrlClick(e) && !selecting) markHandled(e);
     // Held tokens take the pointer: a right-drag still pans, but nothing on the map opens its menu
     if (this.placementActive()) return;
 
     const activeTool = this.store.getState().activeTool;
     const worldPos = this.viewport.toWorld(e.global);
-    const primary = isPrimaryPress(e);
+    const primary = isPrimaryPress(e) || (selecting && e.button === 0 && !isSecondaryPress(e));
 
     // ── Right-click: check walls, door badges and pins ──────────────────
-    if (isSecondaryPress(e)) {
+    // While the key that selects is held, a Ctrl+click on macOS is a selection's press, and the secondary branches stand back.
+    if (isSecondaryPress(e) && !(selecting && isCtrlClick(e))) {
       // A right-click while a measurement or shape placed click by click waits belongs to that
       // gesture (it ends where released, `MeasureInput`/`DrawInput`), and opens no menu
       if (this.gesturePlacing()) {

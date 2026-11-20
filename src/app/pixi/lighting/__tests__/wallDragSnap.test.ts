@@ -13,19 +13,19 @@ describe('wallDragSnap', () => {
     expect(shift).toEqual(at(70, 70));
   });
 
-  it('puts a class that sits whole cells off the crossings on them, and keeps it there', () => {
-    // A room drawn half a cell to the side: all its ends are of one class all the same.
+  it('keeps a class that sits on the half-cell points, and puts it back when the drag pulls it off', () => {
+    // A room drawn with its ends on the middles of edges: all its ends are of one class all the same.
     const snap = wallDragSnap([at(35, 0), at(315, 0), at(315, 280), at(35, 280)], grid);
     const shift = snap.delta(at(175, 3), at(185, 13));
-    // The anchor (35, 0) and the pointer travel (10, 10) land the class on the crossings: (35,0) → (70,0).
-    expect(shift).toEqual(at(35, 0));
+    // The anchor (35, 0) and the pointer travel (10, 10) leave the class where it sits: (35,0) → (35,0).
+    expect(shift).toEqual(at(0, 0));
   });
 
   it('snaps by the first of the largest classes where classes tie', () => {
-    // Two ends of one wall in two classes of one each: the drag rides the crossings of the first.
+    // Two ends of one wall in two classes of one each: the drag rides the half-cell points of the first.
     const snap = wallDragSnap([at(100, 100), at(300, 100)], grid);
-    // The anchor (100,100) and the drag (80,38) land on the crossing (210,140).
-    expect(snap.delta(at(160, 102), at(240, 140))).toEqual(at(110, 40));
+    // The anchor (100,100) and the drag (80,38) land on the point (175,140).
+    expect(snap.delta(at(160, 102), at(240, 140))).toEqual(at(75, 40));
   });
 
   it('wraps a fraction that float error pushes to the boundary into the same class as 0', () => {

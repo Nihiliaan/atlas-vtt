@@ -1,6 +1,6 @@
 import {
   Captions, Circle, Eraser, Grid2x2Plus, Grid2x2X, Minus,
-  MoveDiagonal, MoveUpRight, PaintBucket, Pencil, Slash, Square, Stamp, Type, TypeOutline,
+  MousePointer2, MoveDiagonal, MoveUpRight, PaintBucket, Pencil, Slash, Square, Stamp, Type, TypeOutline,
 } from "lucide-react"
 import {
   DEFAULT_DRAW_TOOL, DRAW_MODES, DRAW_SIZES,
@@ -16,6 +16,7 @@ type ModeFace = Omit<ToolChoice<DrawMode>, 'value'>
 
 /** The modes the bar offers, each with its face. */
 const MODE_FACES: Readonly<Record<GmDrawMode, ModeFace>> = {
+  select: { icon: MousePointer2, label: t('draw.mode.select') },
   pen: { icon: Pencil, label: t('draw.mode.pen') },
   line: { icon: Slash, label: t('draw.mode.line'), tip: t('draw.mode.lineTip') },
   rectangle: { icon: Square, label: t('draw.mode.rectangle') },
@@ -76,6 +77,8 @@ export const COMMON_DRAW_TOOLS: readonly DrawToolId[] = ['color', 'size', 'playe
 
 /** The tools of each mode, in groups: the common four, then what only the mode has. */
 const MODE_TOOLS: Readonly<Record<GmDrawMode, readonly (readonly DrawToolId[])[]>> = {
+  // The Select mode takes no tools of its own: it makes nothing, and its bar is empty.
+  select: [[], []],
   pen: [COMMON_DRAW_TOOLS, ['seeThrough']],
   line: [COMMON_DRAW_TOOLS, ['dash', 'ends', 'curved', 'fill', 'seeThrough']],
   rectangle: [COMMON_DRAW_TOOLS, ['dash', 'fill']],
@@ -87,9 +90,9 @@ const MODE_TOOLS: Readonly<Record<GmDrawMode, readonly (readonly DrawToolId[])[]
   eraser: [['size'], ['eraseWhole'], ['clear']],
 }
 
-/** The groups of tools a mode's bar holds; none for the players' Select mode, which the GM's bar does not offer. */
+/** The groups of tools a mode's bar holds. */
 export function drawModeTools(mode: DrawMode): readonly (readonly DrawToolId[])[] {
-  return mode === 'select' ? [] : MODE_TOOLS[mode]
+  return MODE_TOOLS[mode]
 }
 
 /** One row of a tool's menu: a choice, its icon (the button's face while it is the choice made) and its name. */

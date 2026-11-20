@@ -120,8 +120,9 @@ export class WallEditor {
       this.store.getState().addLight({ x: point.x, y: point.y, emission });
       return true;
     }
-    if (settings.mode === 'point-to-point') {
-      // A press away from walls may become a marquee: dragged, it takes the walls it touches; clicked in place, it starts a chain.
+    if (settings.mode === 'point-to-point' || settings.subMode === 'select') {
+      // A press away from walls may become a marquee: dragged, it takes the walls it touches;
+      // clicked in place, it starts a chain in the walls mode, and in the Select mode it is nothing yet.
       this.marquee = { pressAt: point, addTo: ctrl, shift, free: alt, box: null };
       return true;
     }
@@ -268,7 +269,7 @@ export class WallEditor {
     this.renderer.setMarquee(marquee.box);
   }
 
-  /** A marquee's release: the walls its box touches take the selection; a click on the floor lets go of a selection there is, and starts a chain where there is none. */
+  /** A marquee's release: the walls its box touches take the selection; a click on the floor lets go of a selection there is, and in the walls mode starts a chain where there is none. */
   private finishMarquee(marquee: Marquee): void {
     this.renderer.setMarquee(null);
     if (!marquee.box) {
@@ -278,6 +279,8 @@ export class WallEditor {
         this.walls.clearSelection();
         return;
       }
+      // The Select mode places nothing: a click of its own on the floor has let go of a selection above.
+      if (!this.drawsChains) return;
       const at = this.cornerAt(marquee.pressAt, marquee.free);
       this.tool.addVertex(at.x, at.y, marquee.shift);
       return;

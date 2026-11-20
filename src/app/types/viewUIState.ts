@@ -70,4 +70,6 @@ export interface ViewUIState {
   dungeonGenerator: DungeonGeneratorRequest | null;
   /** The GM hides the roofs of the GM's own picture in this view (the switcher's Roofs); players still see theirs. Never saved. */
   roofsHidden: boolean;
+  /** The key that selects is held in this view: the tool in hand takes what is drawn until it is let go. Never saved. */
+  tempSelect: boolean;
 }

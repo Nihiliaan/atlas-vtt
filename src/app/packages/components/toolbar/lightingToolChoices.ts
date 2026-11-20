@@ -12,6 +12,7 @@ import type { ToolChoice } from "./ToolOptionsBar"
 export const LIGHTING_MODES: readonly ToolChoice<WallToolSubMode>[] = [
   { value: 'rooms', icon: House, label: t('toolbar.drawRooms') },
   { value: 'draw', icon: BrickWall, label: t('toolbar.drawWalls') },
+  { value: 'select', icon: MousePointer2, label: t('toolbar.selectWalls') },
   { value: 'place-light', icon: Lightbulb, label: t('toolbar.placeLights') },
   { value: 'light-zone', icon: SunMoon, label: t('sceneLight.mode.zones') },
   { value: 'level-surface', icon: ArrowDownToDot, label: t('openings.mode') },
