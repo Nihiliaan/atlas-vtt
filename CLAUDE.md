@@ -354,13 +354,41 @@ Consequences for map interactions:
 - A released second button sends no `pointerup` either, so a drag does not end because of it; `InteractionController.onPointerUp` still filters non-primary releases (`isPrimaryPress`) for the macOS Ctrl+click.
 - Do not guess these paths from the spec or from other browsers: instrument the real window and read what arrives (below).
 
-## Debugging map interactions on the live window
+## Debugging map interactions on the live window (CDP)
 
-Pixi interactions have no DOM to assert, synthetic DOM events miss pixi's dispatch, and CDP's `Input.dispatchMouseEvent` behaves differently from a real mouse (and `Page.captureScreenshot` hangs on the GPU-accelerated page). The productive loop, proven on the right-click waypoint bug:
+Pixi interactions have no DOM to assert, synthetic DOM events miss pixi's dispatch, and CDP's `Input.dispatchMouseEvent` differs from a real mouse. The productive loop, proven twice (the right-click waypoint bug and the chorded-button discovery):
 
-1. **The user operates the real mouse; you record behind it.** Connect to the Obsidian window's CDP port (`--remote-debugging-port=9223`, targets at `http://127.0.0.1:9223/json/list`, speak over one `webSocketDebuggerUrl`) and inject capture-phase probes on `window`: every `pointer*` and `mouse*` event with `type`, `button`, `buttons`, rounded `clientX/Y`, and the target's tag and class; plus `window.addEventListener('error', …)` and the app's own custom events (e.g. `atlas-tokens-drag-update` proves a drag is alive).
-2. **Record at the outermost layer first.** A probe on `window` capture sees every event whatever inner handlers `stopPropagation`; a probe on the canvas that hears nothing while `window` hears the event tells you the layer the interaction dies at in one comparison.
-3. **Add one-line `console.log` guards in the suspect branches** (build, deploy, then read them through `Runtime.consoleAPICalled`): which branch ran, and every guard's value. Remove them before the final commit.
-4. Hot reload clears `window` state mid-experiment: make the probe idempotent (drop old listeners, rebuild the record object) and re-arm before each round.
+### Connecting
 
-`.temp/cdp-lib.mjs` and the probe scripts from that session are the templates (git-ignored).
+- The Obsidian window needs `--remote-debugging-port=9223` (a restart without it silently drops the channel: `ECONNREFUSED` means re-launch with the flag).
+- Targets: `http://127.0.0.1:9223/json/list` — one entry per window (`title` names the vault, e.g. "Pathfinder" vs "Test"); connect to one `webSocketDebuggerUrl` per window. Several simultaneous connections are fine.
+- Run the client as a plain script with the system Node (`node .temp/x.mjs`): Node ≥ 22 has the global `WebSocket` and `fetch` the scripts need. The agent's in-process JS kernel does **not** (`WebSocket is not defined`, `fetch is not defined`) — do not fight it, write files instead.
+- Write log output to a file and read the file: piping a long-running script through `head` hides everything until it exits, and a hung script leaves an empty pipe.
+
+### Probes: what to inject and where
+
+- **Record at the outermost layer first**: a capture probe on `window` sees every event whatever inner handlers `stopPropagation`. Compare with the same probe on the canvas — an event `window` hears but the canvas does not dies between them (that comparison found the chorded-button loss in one step). `document` capture sits between the two.
+- **Record every channel**: `pointerdown/pointerup/pointermove` **and** `mousedown/mouseup/auxclick/contextmenu`. Chromium routes chorded-button presses (a second button while the first is held) to the mouse events only — a pointer-only probe reports "no event" where the browser did deliver one, and the wrong conclusion follows. Record `type`, `button`, `buttons` (the mask tells held companions), rounded `clientX/Y`, and `target.tagName` + a class fragment.
+- Record the app's own signals: `window.addEventListener('error', …)` (as text, truncated) and the custom events that prove state — `atlas-tokens-drag-update` fires once per frame while a token drag is alive and names its token ids, which is the cheapest "is the drag running" probe.
+- Read `Runtime.evaluate` results defensively: return objects (`({ d: … })`) and check `exceptionDetails` in the wrapper — an in-page throw otherwise reads as `undefined` and the script fails three steps later at a destructure.
+- `Page.captureScreenshot` **hangs** on the GPU-accelerated page (no timeout, empty output). Do not plan around screenshots; verify through events, state probes and console guards.
+
+### The user's mouse beats synthetic input
+
+- `Input.dispatchMouseEvent` (trusted) can press, drag and hold state across calls, but behaves unlike a real mouse in corners that matter: a synthetic right-button release may never reach the DOM while a native menu path is involved, and the "is the button still held" state survives your script's death — a killed probe run leaves the page believing a button is down.
+- Synthetic `PointerEvent`s via `dispatchEvent` reach pixi's listeners but are `isTrusted: false` and skip browser-level routing entirely; a finding from them about *which events fire* is worthless.
+- The reliable protocol: **arm a probe, ask the user to perform the real gesture once, read the record.** One round of user operation settles what rounds of simulated input cannot. Ask for one concrete gesture at a time ("drag a token, right-click mid-drag, tell me when done") and re-arm between rounds.
+- Finding a pixi token by scan: tokens have no DOM. Sweep candidate points (60 px grid over the canvas from `getBoundingClientRect`), press-drag each ~100 px and watch for `atlas-tokens-drag-update`; a hit both proves the token and moves it ~50 px, so drag it back before the next round. A full sweep of a large map costs minutes — ask the user for a rough position first, or scan a small window around the last known spot.
+
+### Console guards in the product code
+
+- Drop one-line `console.log('[XXX-DEBUG] …')` into each suspect branch printing every guard's value, build (`npm run build` in the newest worktree copies to both dev vaults and marks hot-reload), reproduce, then read the captured calls through the `Runtime.consoleAPICalled` stream. Remove the guards before the final commit — and check `git diff` afterwards: a guard removed but never staged still shows as noise.
+- Hot reload clears all `window` state mid-experiment (probe objects, armed listeners, counters). Make arming idempotent: drop the previous listeners, rebuild the record object, re-register — and re-arm at the top of every script, not by memory of "it should still be there".
+
+### Recovering a failed plugin load
+
+A plugin whose top-level code throws loads once, fails, and stays disabled: hot reload does not retry. Recover over CDP: `await app.plugins.disablePlugin('atlas-vtt'); await app.plugins.enablePluginAndSave('atlas-vtt')` after the fixed build is in the vault, and verify `loaded: true, enabled: true` with zero fresh console errors in **each** window (they fail and recover independently). The `Plugin failure: …` lines already in the console are history; only errors after the re-enable count.
+
+### Templates
+
+`.temp/cdp-lib.mjs` (connect, `eval` with exception checks, console capture), `.temp/test-rc2.mjs` (full-channel probes + a live scan), `.temp/re-enable.mjs` (plugin recovery) — git-ignored, copy them rather than re-deriving the plumbing.
