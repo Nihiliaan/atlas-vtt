@@ -41,6 +41,7 @@ function settingsWithLayout(layout: StoredToolbarLayout): typeof settings {
 const storeState = {
   activeTool: 'move',
   setActiveTool,
+  isPlayerView: false,
   selectionMode: 'box',
   setSelectionMode,
   isGMView: true,
@@ -170,6 +171,8 @@ describe('MainToolbar and the Draw tool', () => {
     capturedShortcuts = {};
     settings = undefined;
     viewType = 'atlas-vtt';
+    storeState.isPlayerView = false;
+    storeState.activeTool = 'move';
     setActiveTool.mockReset();
     setSelectionMode.mockReset();
     setGMView.mockReset();
@@ -255,6 +258,33 @@ describe('MainToolbar and the Draw tool', () => {
     settings = settingsWithLayout({ order: ['dice', 'measure', 'move'], hidden: ['move', 'measure', 'dice'] });
     const { container } = render(<MainToolbar viewId="view-1" />);
     expect(shownControls(container)).toEqual(['move', 'measure', 'dice']);
+  });
+
+  it('shows the players\' tools in a remote view, not one of the GM\'s', () => {
+    // A remote view's store says player from birth (`RemoteMapView` opens it that way).
+    viewType = 'atlas-vtt-remote';
+    storeState.isPlayerView = true;
+    const { container } = render(<MainToolbar viewId="view-1" />);
+    expect(shownControls(container)).toEqual(['move', 'measure', 'dice']);
+  });
+
+  it('the GM\'s shortcuts do nothing in a remote view; the players\' ones work', () => {
+    viewType = 'atlas-vtt-remote';
+    storeState.isPlayerView = true;
+    render(<MainToolbar viewId="view-1" />);
+
+    capturedShortcuts.fog!(new KeyboardEvent('keydown', { key: 'f' }));
+    capturedShortcuts.wall!(new KeyboardEvent('keydown', { key: 'w' }));
+    capturedShortcuts.assets!(new KeyboardEvent('keydown', { key: 'a' }));
+    expect(setActiveTool).not.toHaveBeenCalled();
+    expect(openAssetManager).not.toHaveBeenCalled();
+
+    // The move key cycles the move family: from move it takes the laser pointer, and from that, move again.
+    capturedShortcuts.move!(new KeyboardEvent('keydown', { key: 'v' }));
+    expect(setActiveTool).toHaveBeenCalledWith('laser-pointer');
+    storeState.activeTool = 'laser-pointer';
+    capturedShortcuts.move!(new KeyboardEvent('keydown', { key: 'v' }));
+    expect(setActiveTool).toHaveBeenCalledWith('move');
   });
 
   it('keeps a hidden Lighting tool mounted but hidden', () => {

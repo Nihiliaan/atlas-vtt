@@ -30,6 +30,8 @@ import type { ToolbarContext, ToolMenu } from "./toolbar/toolbarContext"
 import type { ResponsiveToolbarItem } from "./toolbar/toolbarTypes"
 import { t } from '../../i18n';
 import { portalHost } from '../../host/portalHost';
+import { useIsPlayerView } from '../../react/hooks/useIsPlayerView';
+import { REMOTE_VIEW_TYPE } from '../../remote-view/remoteViewType';
 
 interface MainToolbarProps {
   viewId?: string;
@@ -55,7 +57,9 @@ export const MainToolbar = forwardRef<HTMLDivElement, MainToolbarProps>(({ viewI
   const layoutAccess = frozenLayout ? { ...liveLayout, layout: frozenLayout } : liveLayout
   const { layout } = layoutAccess
 
-  const isActualPlayerView = view?.getViewType?.() === 'atlas-vtt-player'
+  // The same player verdict every other surface reads (the remote view's store says player): the
+  // toolbar once read only the view's type and showed the GM's whole bar in a remote view.
+  const isActualPlayerView = useIsPlayerView(view)
 
   const diceTool = useMemo(() => view?.serviceManager?.getToolController?.()?.getDiceTool?.() ?? null, [view]);
 
@@ -162,7 +166,15 @@ export const MainToolbar = forwardRef<HTMLDivElement, MainToolbarProps>(({ viewI
   const available = availableToolbarControls(!dm)
   const order = (dm ? layout.order : DEFAULT_TOOLBAR_ORDER).filter((id) => available.has(id))
   // The extensions' toolbar items (ui.addToolbarItem), where the stock stand-in used to put them.
-  const extensionItems = useExtensionToolbarBodies(viewId ?? '', !dm)
+  // A remote view is a players' one: only the items that name it (`views: ['remote']`) and were
+  // opened by their own extension show there.
+  const isRemoteView = view?.getViewType?.() === REMOTE_VIEW_TYPE
+  const extensionItems = useExtensionToolbarBodies({
+    viewId: viewId ?? '',
+    kind: isRemoteView ? 'remote' : 'map',
+    isPlayerView: isActualPlayerView,
+    ownerId: isRemoteView ? (view as { ownerExtensionId?: string | null }).ownerExtensionId ?? null : null,
+  })
   const items: ResponsiveToolbarItem[] = [
     ...order.map((id) => ({ id, ...TOOLBAR_CONTROL_ITEMS[id](ctx) })),
     // Editor mode arranges Atlas's own controls only.

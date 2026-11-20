@@ -13,6 +13,7 @@ import { observeResize } from '../utils/observeResize';
 import type { RemoteImageLoader } from './RemoteMapBackdrop';
 import { REMOTE_VIEW_TYPE } from './remoteViewType';
 import { takeRemoteOwner, type RemoteViewOwner } from './remoteOwners';
+import type { RemoteViewHandle } from './RemoteViewHandle';
 
 export class RemoteMapView extends AtlasView {
   /** Null for a tab nothing opened: it closes once the layout is ready. */
@@ -35,6 +36,14 @@ export class RemoteMapView extends AtlasView {
   public get loadImage(): RemoteImageLoader {
     // registerView always passes the plugin, and the loader field is defined at its construction.
     return this.plugin?.loadRemoteImage as RemoteImageLoader;
+  }
+
+  /**
+   * The id of the extension that opened this view: the owner is its handle (`openRemoteView`
+   * binds it, and nothing else binds one). Null for an orphan tab, which closes itself.
+   */
+  get ownerExtensionId(): string | null {
+    return (this.owner as RemoteViewHandle | null)?.owner ?? null;
   }
 
   getViewType(): string {

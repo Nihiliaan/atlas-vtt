@@ -6,6 +6,7 @@ import { useAtlasSettings, useHotkeyLabels } from "../../../keyboard/useMapHotke
 import { DEFAULT_DRAG_DISTANCE, type DragDistance } from "../../../measure/dragDistance"
 import { CollectionSettingsModal } from "../../../react/components/CollectionSettingsModal"
 import { useMapCollectionId } from "../../../react/hooks/useMapCollectionId"
+import { useIsPlayerView } from "../../../react/hooks/useIsPlayerView"
 import { useAtlasUI } from "../../../react/root/AtlasUIContext"
 import { useAtlasStore } from "../../../react/ViewStoreContext"
 import { DropdownMenuItem } from "../primitives/DropdownMenuItem"
@@ -30,7 +31,7 @@ export function MeasureToolGroup({ activeTool, selectTool, menuOpen, toggleMenu,
   const settings = useAtlasSettings()
   const mode = useAtlasStore((state) => state.measureTool.mode)
   const { view } = useAtlasUI()
-  const playerView = useAtlasStore((state) => state.isPlayerView) || view?.getViewType?.() === 'atlas-vtt-player'
+  const playerView = useIsPlayerView(view)
   const collectionId = useMapCollectionId()
   const [rulesOpen, setRulesOpen] = useState(false)
   const face = measureToolFace(activeTool, mode)

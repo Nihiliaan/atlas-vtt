@@ -9,7 +9,7 @@ const { openSceneBrowser, openPlayerWindow } = vi.hoisted(() => ({ openSceneBrow
 
 vi.mock('../../src/app/react/root/AtlasUIContext', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../src/app/react/root/AtlasUIContext')>(),
-  useAtlasUI: () => ({ view: { openSceneBrowser }, app: {} }),
+  useAtlasUI: () => ({ view: { openSceneBrowser, getViewType: () => 'atlas-vtt' }, app: {} }),
 }));
 vi.mock('../../src/app/services/PlayerWindowService', () => ({ PlayerWindowService: {} }));
 vi.mock('../../src/app/services/PlayerWindowPresenter', () => ({ presentActiveTab: vi.fn(), openPlayerWindow }));
@@ -224,5 +224,36 @@ describe('Atlas search actions', () => {
 
     expect(setDiceLogOpen).toHaveBeenCalledExactlyOnceWith(true);
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('a players\' palette offers only the tools a player may use, and no GM tabs', () => {
+    const store = create(() => ({ isPlayerView: true }));
+    render(<ViewStoreProvider store={store}><CommandPalette isOpen onClose={vi.fn()} /></ViewStoreProvider>);
+
+    expect(screen.getByRole('button', { name: /Move Tool/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Measure Tool/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Fog Tool/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Replace map image/ })).toBeNull();
+    // Only the tabs with rows behind them remain: the players' rows are all tools.
+    expect(screen.getByRole('button', { name: /Tools/ })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Mode' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
+  });
+
+  it('a players\' palette ignores the settings page a GM surface asked for', () => {
+    const store = create(() => ({ isPlayerView: true, commandPalettePage: 'lighting-settings' }));
+    render(<ViewStoreProvider store={store}><CommandPalette isOpen onClose={vi.fn()} /></ViewStoreProvider>);
+
+    expect(screen.queryByRole('heading', { name: 'Lighting settings' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Move Tool/ })).toBeTruthy();
+  });
+
+  it('the GM\'s palette keeps every tab', () => {
+    const store = create(() => ({}));
+    render(<ViewStoreProvider store={store}><CommandPalette isOpen onClose={vi.fn()} /></ViewStoreProvider>);
+
+    expect(screen.getByRole('button', { name: /Tools/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Mode' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeTruthy();
   });
 });

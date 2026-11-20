@@ -103,11 +103,15 @@ const SETTINGS_PANEL_META: Record<SettingsPanelId, { title: string; icon: React.
   'lighting-settings': { title: t('sceneLight.settings'), icon: <SunMoon /> },
 };
 
+/** The palette rows a players' view keeps: the tools a player may use and the dice log. The extensions' sections answer for themselves through their `ViewContext`. */
+const PLAYER_COMMAND_IDS = new Set(["move-tool", "measure-tool", "open-dice-log"]);
+
 export function CommandPalette({ isOpen, onClose, toolbarRef, onCustomizeToolbar }: CommandPaletteProps): React.ReactElement | null {
   const hotkeyLabel = useHotkeyLabels();
   const store = useViewStoreHook();
   const setActiveTool = useAtlasStore(state => state.setActiveTool);
   const { app, view } = useAtlasUI();
+  const isPlayerView = useAtlasStore(state => state.isPlayerView);
   const isPlayerWindowFrozen = useStore(playerWindowStore, (s) => s.isFrozen);
   const isPlayerMode = view?.isInPlayerMode?.() ?? false;
   const setPlayerMode = (mode: boolean): void => view?.setPlayerMode?.(mode);
@@ -514,20 +518,25 @@ export function CommandPalette({ isOpen, onClose, toolbarRef, onCustomizeToolbar
     ...(view && store ? extensionPaletteCommands(view, store) : []),
   ];
 
+  // A players' palette offers only what a player may do; the GM's rows never render there.
+  const visibleCommands = isPlayerView
+    ? commandOptions.filter((option) => PLAYER_COMMAND_IDS.has(option.id))
+    : commandOptions;
+
   // Derive rows from current state so open-menu toggles stay in sync.
   const showingSubmenu = !!activeSubmenu && submenuOptions.length > 0;
   const filteredOptions = searchOptions(
-    (showingSubmenu ? submenuOptions : commandOptions).filter((option) => showingSubmenu || activeTab === "all" || option.section === activeTab),
+    (showingSubmenu ? submenuOptions : visibleCommands).filter((option) => showingSubmenu || activeTab === "all" || option.section === activeTab),
     searchQuery,
   );
 
-  // Tab order for forward and backward keyboard cycling
+  // Tab order for forward and backward keyboard cycling; only the tabs with rows behind them.
   const tabs = [
     { id: "all", label: t('palette.tab.all') },
     { id: "tools", label: t('palette.tab.tools') },
     { id: "mode", label: t('palette.tab.mode') },
     { id: "settings", label: t('palette.tab.settings') },
-  ];
+  ].filter((tab) => tab.id === "all" || visibleCommands.some((option) => option.section === tab.id));
 
   // Obsidian sets `contain: strict` on `.workspace-leaf`, which makes the leaf the
   // containing block of our fixed overlay. Viewport coordinates from the toolbar are
@@ -570,8 +579,9 @@ export function CommandPalette({ isOpen, onClose, toolbarRef, onCustomizeToolbar
     setSearchQuery("");
     setActiveTab("all");
     // A page asked for with the opening (a menu's "Graphics settings…" row) is opened in place of the list.
+    // A players' palette has no settings pages: a page a GM surface asked for is ignored there.
     const page = store.getState().commandPalettePage;
-    setActiveSubmenu(isSettingsPanelId(page) ? page : null);
+    setActiveSubmenu(!isPlayerView && isSettingsPanelId(page) ? page : null);
     setSubmenuOptions([]);
     setIsTemporarilyHidden(false);
     if (filteredOptions.length > 0) {

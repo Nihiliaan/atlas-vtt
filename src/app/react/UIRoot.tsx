@@ -37,6 +37,7 @@ import { presentTab as presentSceneTab } from '../services/PlayerWindowPresenter
 import { usePresentedScene } from './hooks/usePresentedScene';
 import { PlacementHint } from './components/PlacementHint';
 import { canRunMapHotkeys, matchesMapHotkey } from '../keyboard/mapHotkeys';
+import { useIsPlayerView } from './hooks/useIsPlayerView';
 import { SettingsService } from '../services/SettingsService';
 import { HotkeyHelp } from '../keyboard/HotkeyHelp';
 import { defeatedOnMap } from '../initiative/defeatedOnMap';
@@ -99,8 +100,7 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
   );
 
   // Check if this is a player view - use store state which is authoritative
-  const storeIsPlayerView = useAtlasStore(state => state.isPlayerView);
-  const isPlayerView = storeIsPlayerView || view?.getViewType?.() === 'atlas-vtt-player';
+  const isPlayerView = useIsPlayerView(view);
   // Get loading state from store
   const isMapLoading = useAtlasStore(state => state.isMapLoading);
   const mapLoadingProgress = useAtlasStore(state => state.mapLoadingProgress);

@@ -1,7 +1,7 @@
-import { useAtlasStore } from '../ViewStoreContext';
 import { useAtlasUI } from '../root/AtlasUIContext';
 import { SettingsService } from '../../services/SettingsService';
 import { useShowDiceRolls } from './useShowDiceRolls';
+import { useIsPlayerView } from './useIsPlayerView';
 import type { ShareRolls } from '../components/dice/DiceTray';
 
 export type { ShareRolls };
@@ -13,7 +13,7 @@ export type { ShareRolls };
  */
 export function useShareRolls(): ShareRolls | null {
   const { app, view } = useAtlasUI();
-  const isPlayerView = useAtlasStore((state) => state.isPlayerView) || view?.getViewType?.() === 'atlas-vtt-player';
+  const isPlayerView = useIsPlayerView(view);
   const shown = useShowDiceRolls(app ?? undefined);
   const settings = SettingsService.forApp(app ?? undefined);
   if (isPlayerView || !settings) return null;
