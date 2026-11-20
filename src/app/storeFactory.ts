@@ -225,6 +225,8 @@ export interface ViewAtlasState extends ViewState {
   reorderWidgets: (widgetIds: string[]) => void;
   setWidgetValue: (widgetId: string, value: number) => void;
   setGMView: (on: boolean) => void;
+  /** Enters or leaves the GM's preview of one token's perspective (`null` leaves it). */
+  setSoloViewTokenId: (id: string | null) => void;
   setDMNotePath: (path: string | null) => void;
 
   // Levels (from sceneLevelsSlice.ts)
@@ -333,6 +335,7 @@ export interface ViewAtlasState extends ViewState {
   openDungeonGenerator: UISlice['openDungeonGenerator'];
   closeDungeonGenerator: UISlice['closeDungeonGenerator'];
   setRoofsHidden: UISlice['setRoofsHidden'];
+  setTempSelect: UISlice['setTempSelect'];
   setGridSettingsOpen: UISlice['setGridSettingsOpen'];
   setDMScreenOpen: UISlice['setDMScreenOpen'];
   setDMScreenPage: UISlice['setDMScreenPage'];
@@ -550,6 +553,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
           // Player view state (set during creation)
           isPlayerView: isPlayerView,
           isGMView: true,
+          soloViewTokenId: null,
 
           // Selection and tool state (not persisted)
           selectedIds: [],
@@ -821,6 +825,10 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
 
           setGMView: (on) => set((draft) => {
             draft.isGMView = on;
+          }),
+
+          setSoloViewTokenId: (id) => set((draft) => {
+            draft.soloViewTokenId = id;
           }),
 
           // Widget settings
@@ -1287,6 +1295,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
             // Reset camera to origin
             draft.camera = { x: 0, y: 0, scale: 1 };
             draft.selectedIds = [];
+            draft.soloViewTokenId = null;
             draft.dmNotePath = null;
             // Maps without saved widgets must not inherit the previous map's
             draft.widgetSettings = createDefaultWidgets();

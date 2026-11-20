@@ -7,6 +7,7 @@ import { isPrimaryPress } from "./utils/pointerButtons";
 import type { ViewAtlasState, ViewAtlasStore } from '../storeFactory';
 import { EventEmitter } from 'events';
 import { annotationList } from '../annotations/annotationList';
+import { annotationBounds } from '../annotations/annotationBounds';
 import { pressScope, type PressScope } from '../annotations/annotationPress';
 import type { Annotation } from '../annotations/annotationTypes';
 import type { AnnotationEdit } from './annotations/AnnotationEdit';
@@ -39,10 +40,12 @@ function byId(list: readonly Annotation[]): Map<string, Annotation> {
   return map;
 }
 
-/** What says whether a press on the empty map draws a marquee, and what it takes: the tool. */
-const marqueeScope = (state: Pick<ViewAtlasState, 'activeTool'>): PressScope => pressScope(state.activeTool);
-/** A marquee is drawn with the move and select tools. */
-const drawsMarquee = (scope: PressScope): boolean => scope === 'move';
+/** What says whether a press on the empty map draws a marquee, and what it takes: the tool, in the Draw tool its mode, and the key that selects while it is held. */
+const marqueeScope = (state: Pick<ViewAtlasState, 'activeTool' | 'drawTool' | 'isPlayerView' | 'tempSelect'>): PressScope =>
+  state.tempSelect ? 'all' : pressScope(state.activeTool, state.drawTool.mode);
+/** A marquee is drawn with the move and select tools, and in the GM's Draw tool's Select mode, which takes what is drawn. */
+const drawsMarquee = (scope: PressScope, state: Pick<ViewAtlasState, 'activeTool' | 'isPlayerView'>): boolean =>
+  scope === 'move' || (scope === 'all' && state.activeTool === 'draw' && !state.isPlayerView);
 
 export class SelectionManager {
   private viewport: Viewport;
@@ -180,7 +183,7 @@ export class SelectionManager {
       marqueeScope,
       (scope: PressScope) => {
         // A marquee is drawn with the move and select tools
-        if (drawsMarquee(scope)) {
+        if (drawsMarquee(scope, this.store.getState())) {
           // Switching between the two must not add the handlers a second time
           this.viewport.off('pointerdown', this.marqueeDownHandler);
           this.viewport.off('pointermove', this.marqueeMoveHandler);
@@ -209,10 +212,11 @@ export class SelectionManager {
 
   private handleMarqueeStart(e: FederatedPointerEvent): void {
     const scope = marqueeScope(this.store.getState());
-    if (!drawsMarquee(scope)) return;
+    if (!drawsMarquee(scope, this.store.getState())) return;
     
-    // Only handle left mouse button (button 0) for marquee selection
-    if (!isPrimaryPress(e)) return;
+    // Only handle left mouse button (button 0) for marquee selection; while the key that selects
+    // is held, a Ctrl+click on macOS is one too, whatever the platform makes of the pair.
+    if (!isPrimaryPress(e) && !(this.store.getState().tempSelect && e.button === 0)) return;
 
     // Skip if another handler already claimed this event (e.g. a token or pin click)
     if (isHandled(e)) return;
@@ -245,7 +249,7 @@ export class SelectionManager {
   }
 
   private handleMarqueeMove(e: FederatedPointerEvent): void {
-    if (!this.selectionStart || !drawsMarquee(marqueeScope(this.store.getState()))) return;
+    if (!this.selectionStart || !drawsMarquee(marqueeScope(this.store.getState()), this.store.getState())) return;
     e.stopPropagation();
     const worldPos = this.viewport.toWorld(e.global);
     
@@ -294,7 +298,7 @@ export class SelectionManager {
 
   private handleMarqueeEnd(e: FederatedPointerEvent): void {
     const scope = marqueeScope(this.store.getState());
-    if (!this.selectionStart || !drawsMarquee(scope)) return;
+    if (!this.selectionStart || !drawsMarquee(scope, this.store.getState())) return;
     e.stopPropagation();
     const worldPos = this.viewport.toWorld(e.global);
     const lasso = this.selectionMode === 'lasso' && this.lassoPoints.length > 2;
@@ -308,8 +312,21 @@ export class SelectionManager {
       Math.abs(worldPos.x - this.selectionStart.x),
       Math.abs(worldPos.y - this.selectionStart.y)
     );
-    // A marquee takes tokens alone: drawings and texts are selected by a press, and the bar under them is theirs.
+    // A marquee takes tokens alone in the move and select tools: drawings and texts are selected
+    // by a press, and the bar under them is theirs. In the Draw tool's Select mode it takes the
+    // drawings and texts its box reaches as well, where they are what the mode works on.
     const selectedIds = this.tokensIn(lasso ? this.lassoPoints : null, box);
+    const state = this.store.getState();
+    if (scope === 'all' && state.activeTool === 'draw' && !state.isPlayerView) {
+      const ids = new Set(selectedIds);
+      for (const annotation of annotationList(levelObjects(state))) {
+        const bounds = annotationBounds(annotation);
+        if (Math.max(bounds.minX, box.x) <= Math.min(bounds.maxX, box.x + box.width)
+          && Math.max(bounds.minY, box.y) <= Math.min(bounds.maxY, box.y + box.height)) ids.add(annotation.id);
+      }
+      selectedIds.length = 0;
+      selectedIds.push(...ids);
+    }
 
     if (this.marqueeGraphics && !this.marqueeGraphics.destroyed) {
       this.marqueeGraphics.clear();
@@ -388,7 +405,7 @@ export class SelectionManager {
   /** Re-registers viewport event listeners, pushing them to the end of the listener queue.
    *  Call after adding other viewport pointerdown handlers to ensure correct firing order. */
   public reorderViewportListeners(): void {
-    if (drawsMarquee(marqueeScope(this.store.getState()))) {
+    if (drawsMarquee(marqueeScope(this.store.getState()), this.store.getState())) {
       this.viewport.off('pointerdown', this.marqueeDownHandler);
       this.viewport.off('pointermove', this.marqueeMoveHandler);
       this.viewport.off('pointerup', this.marqueeUpHandler);

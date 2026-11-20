@@ -50,7 +50,7 @@ const names = (bar: HTMLElement): string[] => within(bar).getAllByRole('button')
 const button = (name: string): HTMLElement => screen.getByRole('button', { name });
 const pressed = (name: string): boolean => button(name).getAttribute('aria-pressed') === 'true';
 const inert = (name: string): boolean => button(name).getAttribute('aria-disabled') === 'true';
-const MODES = ['Draw rooms', 'Draw walls', 'Place lights', 'Light zones', 'Openings', 'Explored memory'];
+const MODES = ['Draw rooms', 'Draw walls', 'Select walls', 'Place lights', 'Light zones', 'Openings', 'Explored memory'];
 
 describe('LightingToolBar', () => {
   it('shows while the lighting tool is chosen, and not while the toolbar is arranged or in the players\' view', async () => {

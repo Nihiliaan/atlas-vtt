@@ -8,7 +8,7 @@ import { DEFAULT_LASER_POINTER_SETTINGS } from './tools/laserPointerSettings';
 import { Application, Container, type FederatedPointerEvent, type Renderer } from "pixi.js";
 import { runInBackground } from './utils/backgroundTask';
 import { Viewport } from "pixi-viewport"; // Keep for type, but instance comes from PixiAppManager
-import { WorkspaceLeaf } from 'obsidian';
+import { Platform, WorkspaceLeaf } from 'obsidian';
 import { GridOptions, GridSystem, GridType } from "./grid/GridSystem";
 import { parseGridColor } from "./grid/gridContrastColor";
 import { cellNumberStyleOfGrid } from "./grid/cellNumbering";
@@ -1142,8 +1142,31 @@ export class PixiRendererOrchestrator { // Renamed class
     };
     
     document.addEventListener('keydown', handleKeyDown);
+
+    // While the key that selects is held, the tool in hand takes what is drawn instead of making
+    // anything (`tempSelect`, `pressScope`): Ctrl on Windows and Linux, Cmd on macOS, where Ctrl
+    // +click already means a secondary click. Text fields and dialogs hold their own keys
+    // (`canRunMapHotkeys`), and the flag falls with the key, the window or the view.
+    const selectKey = (e: KeyboardEvent): boolean => (Platform.isMacOS ? e.key === 'Meta' : e.key === 'Control');
+    const handleSelectKeyDown = (e: KeyboardEvent): void => {
+      if (!selectKey(e) || e.repeat || !canRunMapHotkeys(e, this.viewId)) return;
+      this.store.getState().setTempSelect(true);
+    };
+    const handleSelectKeyUp = (e: KeyboardEvent): void => {
+      if (!selectKey(e)) return;
+      this.store.getState().setTempSelect(false);
+    };
+    const handleSelectBlur = (): void => this.store.getState().setTempSelect(false);
+    document.addEventListener('keydown', handleSelectKeyDown);
+    document.addEventListener('keyup', handleSelectKeyUp);
+    window.addEventListener('blur', handleSelectBlur);
+
     this.unbindKeyboard = (): void => {
       document.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('keydown', handleSelectKeyDown);
+      document.removeEventListener('keyup', handleSelectKeyUp);
+      window.removeEventListener('blur', handleSelectBlur);
+      this.store.getState().setTempSelect(false);
       unbindMovementKeys();
     };
   }

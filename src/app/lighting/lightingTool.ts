@@ -1,8 +1,8 @@
 /** How the lighting tool draws walls: corner by corner, as a stroke, or as a shape's outline. */
 export type WallToolMode = 'point-to-point' | 'freeform' | 'shape';
 
-/** What the lighting tool does with a click. */
-export type WallToolSubMode = 'draw' | 'place-light' | 'light-zone' | 'level-surface' | 'explored-memory' | 'rooms';
+/** What the lighting tool does with a click. `'select'` takes the walls instead of making anything. */
+export type WallToolSubMode = 'select' | 'draw' | 'place-light' | 'light-zone' | 'level-surface' | 'explored-memory' | 'rooms';
 
 /**
  * The lighting tool's choices, held in the view's store: the bar above the toolbar sets them, the

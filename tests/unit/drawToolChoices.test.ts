@@ -14,7 +14,7 @@ const GRID_HIDDEN = { enabled: true, visible: false, size: 70 };
 
 describe('the Draw tool\'s modes', () => {
   it('offers every mode, in the tool\'s order, each under its own name', () => {
-    expect(MODES).toEqual(['pen', 'line', 'rectangle', 'ellipse', 'text', 'stamp', 'cells', 'eraser']);
+    expect(MODES).toEqual(['select', 'pen', 'line', 'rectangle', 'ellipse', 'text', 'stamp', 'cells', 'eraser']);
     expect(MODES).toEqual(DRAW_MODES);
     expect(new Set(DRAW_MODE_CHOICES.map((choice) => choice.label)).size).toBe(MODES.length);
   });
@@ -40,7 +40,7 @@ describe('the Draw tool\'s modes', () => {
     const seen = [MODES[0]!];
     for (let step = 1; step < MODES.length; step++) seen.push(nextDrawMode(seen[step - 1]!, GRID));
     expect(seen).toEqual(MODES);
-    expect(nextDrawMode('eraser', GRID)).toBe('pen');
+    expect(nextDrawMode('eraser', GRID)).toBe('select');
     expect(nextDrawMode('stamp', GRID)).toBe('cells');
     expect(nextDrawMode('stamp', GRID_OFF)).toBe('eraser');
     expect(nextDrawMode('stamp', GRID_HIDDEN)).toBe('cells');
@@ -60,9 +60,11 @@ describe('the Draw tool\'s modes', () => {
 describe('the tools of a mode', () => {
   it('begins with colour, size, players and layer, in that order, in every mode that makes or changes drawings', () => {
     expect(COMMON_DRAW_TOOLS).toEqual(['color', 'size', 'players', 'layer']);
-    for (const mode of MODES.filter((mode) => mode !== 'eraser' && mode !== 'cells')) expect(drawModeTools(mode)[0], mode).toEqual(COMMON_DRAW_TOOLS);
+    for (const mode of MODES.filter((mode) => mode !== 'eraser' && mode !== 'cells' && mode !== 'select')) expect(drawModeTools(mode)[0], mode).toEqual(COMMON_DRAW_TOOLS);
     // A cell has the grid's size, and the mode a layer of its own: the three it has stand in the same order.
     expect(drawModeTools('cells')[0]).toEqual(['color', 'players', 'cellsLayer']);
+    // The Select mode makes nothing, and takes no tools of its own.
+    expect(drawModeTools('select')).toEqual([[], []]);
   });
 
   it('adds what only the mode has', () => {
