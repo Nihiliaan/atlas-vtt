@@ -2,6 +2,7 @@ import type { DisposerSet } from './disposers';
 import type { ApiEvents } from './events';
 import type { ApiServices } from './services';
 import { lightingApi } from './lighting';
+import { measuresApi } from './measures';
 import { uiApi } from './ui';
 import { presentationApi } from './presentation';
 import { remoteViewsApi } from './remoteViews';
@@ -30,6 +31,7 @@ export function buildExtension(scope: ExtensionScope, services: ApiServices): At
     settings: settingsApi(services.settings), storage: storageApi(services.app, scope.id),
     presentation: presentationApi(services.app, services.views, scope.disposers, scope.id),
     lighting: lightingApi(services.views, scope.disposers), tokens: tokensApi(services.views),
+    measures: measuresApi(services.views, scope.disposers),
     ui: uiApi(scope, services.views),
     ...(scope.capabilities.has('remote-view') ? { remoteViews: remoteViewsApi(services.app, scope, services.views) } : {}) });
 }

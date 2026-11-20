@@ -1,6 +1,7 @@
 import type { Plugin } from 'obsidian';
 import type { AtlasCapability, Disposer, ViewId } from './common';
 import type { LightingApi } from './lighting';
+import type { MeasuresApi } from './measures';
 import type { PresentationApi } from './presentation';
 import type { UiApi } from './ui';
 import type { RemoteViewsApi } from './remoteViews';
@@ -45,6 +46,8 @@ export interface AtlasExtension {
   readonly presentation: PresentationApi;
   readonly lighting: LightingApi;
   readonly tokens: TokensApi;
+  /** This Atlas's superset, beyond the vendor's capabilities (`api.has('measures')`): others' measurements and drag rulers on a view's map, and a view's own ones handed on. */
+  readonly measures: MeasuresApi;
   /** Set only while this Atlas has the `remote-view` capability (`api.has('remote-view')`). */
   readonly remoteViews?: RemoteViewsApi;
   readonly ui: UiApi;

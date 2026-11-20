@@ -11,7 +11,7 @@ export interface Point {
 
 export type AtlasCapability =
   | 'views' | 'presentation' | 'rules' | 'lighting' | 'tokens' | 'dice'
-  | 'lasers' | 'ui' | 'scenes' | 'bundles' | 'settings' | 'storage' | 'remote-view';
+  | 'lasers' | 'ui' | 'scenes' | 'bundles' | 'settings' | 'storage' | 'remote-view' | 'measures';
 
 /** Plain JSON: all an extension may keep on Atlas's records. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };

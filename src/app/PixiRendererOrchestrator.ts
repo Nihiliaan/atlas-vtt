@@ -1142,6 +1142,9 @@ export class PixiRendererOrchestrator { // Renamed class
   getGridSystem(): GridSystem | null { return this.gridSystem || null; }
   getTokenRenderer(): TokenRenderer | null { return this.tokenRenderer || null; }
 
+  /** The measure renderer, for whoever passes measurements on (`src/api/measures.ts`); null until the grid is ready. */
+  getMeasureRenderer(): MeasureRenderer | null { return this.measureRenderer ?? null; }
+
   /** Places spawned tokens by hand on this view's map; null until the map's tokens can be drawn. */
   getTokenPlacer(): TokenPlacer | null {
     if (this._isDestroyed) return null;

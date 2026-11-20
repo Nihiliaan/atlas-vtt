@@ -43,11 +43,13 @@ const IDLE_FRAMES = 2;
  * (Atlas's, which runs its own copy of PIXI that this one must not draw into). It lets every pointer
  * event through (`.atlas-online-marks`), follows the other viewport's camera, and draws only while
  * something moves. Its canvas and WebGL context are made with the first marks to show. It is the
- * GM's, so the areas players measure have their outline on it (`RemoteMeasurePorts.gmOutlines`);
- * their bodies lie in the map under it, where the host lays them (`OverlayHost.layBodies`).
+ * GM's by default, so the areas players measure have their outline on it
+ * (`RemoteMeasurePorts.gmOutlines`; a players' page builds it with `gmOutlines: false`); their
+ * bodies lie in the map under it, where the host lays them (`OverlayHost.layBodies`).
  */
 export class MarkOverlay {
   private readonly rules: () => MeasureRules | null;
+  private readonly gmOutlines: boolean;
   private app: Application | null = null;
   private starting: Promise<void> | null = null;
   private world: Container | null = null;
@@ -74,8 +76,9 @@ export class MarkOverlay {
   };
   private readonly resized = new ResizeObserver(() => this.wake());
 
-  constructor(rules: () => MeasureRules | null) {
+  constructor(rules: () => MeasureRules | null, options: { readonly gmOutlines?: boolean } = {}) {
     this.rules = rules;
+    this.gmOutlines = options.gmOutlines !== false;
   }
 
   /** Shows the players' marks over `host`'s map. */
@@ -131,7 +134,7 @@ export class MarkOverlay {
       const world = new Container({ sortableChildren: true });
       app.stage.addChild(world);
       this.lasers = new RemoteLasers(app.renderer, () => this.zoom, MARKS_INTERVAL_MS);
-      this.measures = new RemoteMeasures({ zoom: () => this.zoom, rules: this.rules, interval: MARKS_INTERVAL_MS, gmOutlines: true });
+      this.measures = new RemoteMeasures({ zoom: () => this.zoom, rules: this.rules, interval: MARKS_INTERVAL_MS, gmOutlines: this.gmOutlines });
       this.drags = new RemoteDrags(() => this.zoom, this.rules);
       const strokeLayer = new Container({ label: 'remote-strokes' });
       this.strokes = new RemoteStrokes({ layer: () => strokeLayer, zoom: () => this.zoom, interval: MARKS_INTERVAL_MS });
