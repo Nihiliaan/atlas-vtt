@@ -242,6 +242,11 @@ export class AnnotationsRenderer {
     return this.input.drawing;
   }
 
+  /** A shape placed click by click waits between its clicks: its right-click ends it (`DrawInput`). */
+  get placingClick(): boolean {
+    return this.input.placing;
+  }
+
   /**
    * The frame the bar under a selection stands below, in world pixels: around the drawings and
    * texts the move or select tool has selected, locked ones too (`framedFrame`). Null while there is

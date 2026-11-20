@@ -1308,6 +1308,8 @@ export class PixiRendererOrchestrator { // Renamed class
     const roofs = this.roofs;
     if (roofs) this.tokenRenderer.setRoofProvider((point) => roofs.covers(point));
     this.tokenRenderer.setPlacementGuard(() => this.tokenPlacer?.active ?? false);
+    // A measurement or shape placed click by click waits: its right-click ends it, and no menu opens over it.
+    this.tokenRenderer.setGesturePlacingGuard(() => this.measureRenderer?.placing === true || this.annotations?.placingClick === true);
 
     if (this.fogRenderer) {
       this.tokenRenderer.setFogCoverageProvider(() => this.fogRenderer!.getCommittedCoverage());

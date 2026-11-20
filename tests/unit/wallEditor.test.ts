@@ -128,6 +128,18 @@ describe('WallEditor joining walls', () => {
     expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 300, y: 100 });
   });
 
+  it('ends a chain on a click on the corner it just placed, as a right-click does', () => {
+    const { editor, store, wall } = setup();
+    click(editor, { x: 302, y: 103 });
+    // Shift holds the chain; a click back on the corner just placed ends it with what it has.
+    editor.pointerDown({ x: 300, y: 250 }, true, false);
+    editor.pointerUp();
+    editor.pointerDown({ x: 300, y: 250 }, true, false);
+    editor.pointerUp();
+    expect(others(store, wall)).toMatchObject([{ p1: { x: 300, y: 100 }, p2: { x: 315, y: 245 } }]);
+    expect(editor.drawingChain).toBe(false);
+  });
+
   it('continues the chain of the wall it starts on', () => {
     const { editor, store, wall } = setup();
     const chained = store.getState().addWall({ type: 'solid', p1: { x: 500, y: 100 }, p2: { x: 600, y: 100 }, chainId: 'room', closed: true });
