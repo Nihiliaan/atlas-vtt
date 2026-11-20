@@ -30,6 +30,8 @@ function standalone(): {
   viewport: Viewport;
   pointer(type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number): void;
   key(key: string): void;
+  /** A right button's press on the canvas itself: the chorded mousedown a drag's right-click arrives as. */
+  rightDown(): void;
   destroy(): void;
 } {
   const restoreGraphics = stubJsdomGraphics();
@@ -83,6 +85,10 @@ function standalone(): {
     key(key): void {
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
     },
+    rightDown(): void {
+      const canvas = viewport.options.events.domElement as unknown as HTMLCanvasElement;
+      canvas.dispatchEvent(new MouseEvent('mousedown', { button: 2, buttons: 3, bubbles: true, cancelable: true }));
+    },
     destroy(): void {
       input.destroy();
       live.destroy();
@@ -119,6 +125,20 @@ describe('the measure tool without a view\'s store', () => {
     s.pointer('pointerup', 350, 140);
     expect(s.kept[1]).toEqual({ id: 'own1', kind: 'measure', shape: 'line', points: [{ x: 140, y: 140 }, { x: 350, y: 140 }], width: 2 * CELL, color: '#66ffa9' });
     expect(texts(s.viewport)).toContain('15 × 10ft');
+  });
+
+  it('corners a ruler on a right-click mid-drag, the chorded mousedown a second button sends while the first is held', () => {
+    const s = (tool = standalone());
+    s.tool.keep = true;
+    s.pointer('pointerdown', 105, 105);
+    s.pointer('pointermove', 315, 105);
+    s.rightDown();
+    s.pointer('pointermove', 315, 245);
+    s.rightDown();
+    s.rightDown();
+    s.pointer('pointermove', 455, 245);
+    s.pointer('pointerup', 455, 245);
+    expect(s.kept).toEqual([{ id: 'own0', kind: 'measure', shape: 'ruler', points: [{ x: 105, y: 105 }, { x: 315, y: 105 }, { x: 315, y: 245 }, { x: 455, y: 245 }] }]);
   });
 
   it('draws an area\'s body where it is laid, cut by the map\'s walls, and nothing of the area above the lighting but its size', () => {
