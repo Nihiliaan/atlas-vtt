@@ -1,9 +1,10 @@
 import type { Point } from '../../types/visionTypes';
 
 /**
- * Where a wall's corner lands: on the wall end close by where there is one, else on the nearest
- * crossing of the map's square grid, as the rooms mode snaps a room's corners with Shift. Hex
- * grids have no crossings to snap to; on them corners land where the pointer puts them.
+ * Where a wall's corner lands: on the wall end close by where there is one, else on the nearest of
+ * the map's square grid's centres, corners and edge middles — every point half a cell apart, as
+ * the Draw tool's points do. Hex grids have no crossings to snap to; on them corners land where
+ * the pointer puts them.
  */
 
 /** What of a scene's grid a wall's corners snap to. */
@@ -31,13 +32,14 @@ export interface Grid {
   readonly offsetY?: number | undefined;
 }
 
-/** A corner on the nearest crossing of `grid`, or the point itself where nothing snaps. */
+/** A corner on the nearest of `grid`'s centres, corners and edge middles, or the point itself where nothing snaps. */
 export function snapWallCorner(grid: Grid | null, point: Point, free = false): Point {
   if (!grid || free) return { x: point.x, y: point.y };
   const offsetX = grid.offsetX ?? 0;
   const offsetY = grid.offsetY ?? 0;
+  const half = grid.size / 2;
   return {
-    x: offsetX + Math.round((point.x - offsetX) / grid.size) * grid.size,
-    y: offsetY + Math.round((point.y - offsetY) / grid.size) * grid.size,
+    x: offsetX + Math.round((point.x - offsetX) / half) * half,
+    y: offsetY + Math.round((point.y - offsetY) / half) * half,
   };
 }

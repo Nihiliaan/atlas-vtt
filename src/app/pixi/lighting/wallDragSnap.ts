@@ -3,21 +3,22 @@ import { snapWallCorner, type Grid } from './wallGridSnap';
 
 /**
  * What a dragged set of walls does about the grid. Walls only ever translate, so whether a
- * translation can put endpoints on the grid's crossings at once is a matter of their class: the
- * fractional part of `(x - offsetX) / size` and of y. Endpoints of one class — each pair differing
- * by whole grid cells — land on crossings together, under one translation; classes of different
- * fractional parts never do. The drag always snaps, by the largest class of its endpoints — the
- * first met where classes tie: it rides the crossings for the whole drag, and the walls follow at
- * the translation that keeps it there. Alt frees the drag of the grid.
+ * translation can put endpoints on the grid's centres, corners and edge middles at once is a
+ * matter of their class: the fractional part of `(x - offsetX) / half` and of y, half a cell.
+ * Endpoints of one class — each pair differing by whole half-cells — land on those points
+ * together, under one translation; classes of different fractional parts never do. The drag always
+ * snaps, by the largest class of its endpoints — the first met where classes tie: it rides the
+ * points for the whole drag, and the walls follow at the translation that keeps it there. Alt
+ * frees the drag of the grid.
  */
 
-/** The fractional part of a coordinate's grid cell, as an integer bucket; the modulo wraps 1.0 back to 0, so float error at the boundary cannot split a class. */
+/** The fractional part of a coordinate's half cell, as an integer bucket; the modulo wraps 1.0 back to 0, so float error at the boundary cannot split a class. */
 const BUCKETS = 1e9;
 
 function classKey(point: Point, grid: Grid): string {
   const part = (u: number): number => Math.round((u - Math.floor(u)) * BUCKETS) % BUCKETS;
-  const fx = part((point.x - (grid.offsetX ?? 0)) / grid.size);
-  const fy = part((point.y - (grid.offsetY ?? 0)) / grid.size);
+  const fx = part((point.x - (grid.offsetX ?? 0)) / (grid.size / 2));
+  const fy = part((point.y - (grid.offsetY ?? 0)) / (grid.size / 2));
   return `${fx},${fy}`;
 }
 

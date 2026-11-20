@@ -47,9 +47,9 @@ export interface MeasureKeys {
  * pointer while the tool is `enabled`, and to the keys of a measurement under way only while there is
  * one: in the capture phase, as a token drag does, so Space adds a corner before the map's hotkeys
  * open the command palette. The primary button measures; any other is left to the viewport (a
- * right-drag pans), but a right-click while a measurement is under way corners the ruler, heard on
- * the canvas's compatibility mousedown — the pointer events never tell of a second button while one
- * is held.
+ * right-drag pans), but a right-click corners a drag's ruler and ends a measurement placed click by
+ * click, heard on the canvas's compatibility mousedown — the pointer events never tell of a second
+ * button while one is held.
  *
  * A measurement placed click by click waits between its clicks, and must not outlast the GM's
  * attention: it holds keys, and Enter finishes it. So it is dropped, leaving nothing, as soon as
@@ -266,15 +266,17 @@ export class MeasureInput {
   }
 
   /**
-   * A right-click while the primary button is held — a drag measuring a stretch, or a measurement
-   * placed click by click — never reaches the pointer events: with a button down, Chromium sends no
-   * other button's `pointerdown` on the same pointer, only this compatibility `mousedown`. It
-   * corners the ruler, as Space does; with the button up, a right-drag stays the viewport's pan.
+   * The right button's two duties while a measurement is under way, both heard here because the
+   * pointer events tell of a second button only through this compatibility `mousedown` while the
+   * first is held. With the primary button down — a drag measuring a stretch — it corners the
+   * ruler, as Space does. Between the clicks of a measurement placed click by click it ends the
+   * measurement, as Enter does. With nothing being measured, a right-drag stays the viewport's pan.
    */
   private readonly onCanvasMouseDown = (event: MouseEvent): void => {
     if (event.button !== 2 || !this.gesture.active) return;
     event.preventDefault();
-    this.apply(this.gesture.corner(), false);
+    if (this.pressedAt) this.apply(this.gesture.corner(), false);
+    else this.apply(this.gesture.finish(), false);
   };
 
   private release(): void {
