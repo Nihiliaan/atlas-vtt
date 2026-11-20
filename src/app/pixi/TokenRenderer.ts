@@ -1848,11 +1848,25 @@ export class TokenRenderer {
     if (attach) {
       canvas.addEventListener('dblclick', this.onCanvasDoubleClick);
       canvas.addEventListener('pointerleave', this.onCanvasPointerLeave);
+      canvas.addEventListener('mousedown', this.onCanvasMouseDown);
     } else {
       canvas.removeEventListener('dblclick', this.onCanvasDoubleClick);
       canvas.removeEventListener('pointerleave', this.onCanvasPointerLeave);
+      canvas.removeEventListener('mousedown', this.onCanvasMouseDown);
     }
   }
+
+  /**
+   * A secondary click while the left button is held (a right-click mid-drag) never reaches the
+   * pointer events: with the primary button down, Chromium sends no second button's `pointerdown`
+   * on the same pointer, only the compatibility `mousedown` (`buttons` holds both). That click
+   * adds a waypoint to the drag's measured path; the non-dragged right-click is the pointer
+   * events' to take (`onViewportPointerDown`), as is the macOS Ctrl+click, a primary press.
+   */
+  private onCanvasMouseDown = (e: MouseEvent): void => {
+    if (e.button !== 2 || !this.interactionController.isDraggingTokens()) return;
+    if (this.interactionController.addWaypoint()) e.preventDefault();
+  };
 
   /** A right-drag pans, so the right button's menu waits for a release in place. A Ctrl+click on macOS cannot pan: its menu opens at once. */
   private openMenuOnRelease(down: FederatedPointerEvent, open: (at: FederatedPointerEvent) => void): void {
