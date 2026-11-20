@@ -1,7 +1,7 @@
 import type { GridSystem } from '../../grid/GridSystem';
 import { unitScaleOf } from '../../lighting/lightingUnits';
 import { toolLook } from '../../measure/measureLights';
-import { snapAreaEnd, snapAreaOrigin } from '../../measure/measureSnap';
+import { snapAreaEnd, snapAreaOrigin, snapSquareEnd } from '../../measure/measureSnap';
 import type { MeasureInput, Measurement, MeasureShapeKind, MeasureToolOptions } from '../../measure/measureTypes';
 import type { GridState } from '../../types/gridTypes';
 import type { SceneLighting } from '../../types/lightingTypes';
@@ -14,7 +14,7 @@ import type { MeasureLayer } from './MeasureLayer';
 import type { LiveMeasure } from './measurements';
 
 /** The grid a measurement snaps to and is measured on. */
-export type MeasureGrid = Pick<GridSystem, 'getOptions' | 'snapToCellCenter'>;
+export type MeasureGrid = Pick<GridSystem, 'getOptions'>;
 
 /** How long a released measurement that is not kept stays, with the pin that keeps it. */
 export const MEASURE_FADE_MS = 2000;
@@ -79,15 +79,18 @@ export class LiveMeasuring implements MeasureInputHost {
 
   /**
    * The pointer's place in world space. While the grid's snap setting is on and Alt does not free
-   * it, a ruler's point lies on the cell's centre; an area starts on a cell's centre, corner or
-   * edge middle, and ends a whole number of cells from its start, whichever way the pointer lies.
+   * it, a ruler's point and an area's start lie on the nearest of a cell's centre, corner and edge
+   * middle, as the Draw tool's points do; an area ends a whole number of cells from its start
+   * whichever way the pointer lies, but a square's far corner rounds to the grid's eight ways and
+   * stops on one of those points too, so the square lies on the grid's lines.
    */
   point(world: Point, free: boolean): Point {
     const { store, grid } = this.deps;
     if (free || !(store.getState().grid?.snapToGrid ?? true)) return { x: world.x, y: world.y };
     const shape = this.shape();
-    if (shape === null || shape === 'ruler') return grid.snapToCellCenter(world.x, world.y);
+    if (shape === null || shape === 'ruler') return snapAreaOrigin(grid.getOptions(), world);
     const start = this.deps.measuring() ? this.start : null;
+    if (shape === 'square' && start) return snapSquareEnd(grid.getOptions(), start, world);
     return start ? snapAreaEnd(grid.getOptions(), start, world) : snapAreaOrigin(grid.getOptions(), world);
   }
 

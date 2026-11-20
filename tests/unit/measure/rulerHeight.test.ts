@@ -107,9 +107,10 @@ describe('the measure tool on a map with fliers', () => {
     s.pointer('pointermove', 370, 40);
     expect(s.liveLabels()[0]!.text).toBe('25ft');
     // The corner cell (5, 2) of the 3×3 flier around (4, 3), which its round art does not reach: 30 ft on the floor.
-    s.pointer('pointermove', 5 * 70 + 10, 2 * 70 + 10);
+    // Near the cell's centre, where the ruler's point still snaps to it (a corner lies half a cell away).
+    s.pointer('pointermove', 5 * 70 + 30, 2 * 70 + 30);
     expect(s.liveLabels()[0]!.text).toBe('35ft');
-    s.pointer('pointerup', 5 * 70 + 10, 2 * 70 + 10);
+    s.pointer('pointerup', 5 * 70 + 30, 2 * 70 + 30);
 
     // A circle of four cells around the hero, with the hero and the flier on its edge in it: its size is its size, whatever stands how high.
     s.store.getState().setMeasureTool({ mode: 'circle' });

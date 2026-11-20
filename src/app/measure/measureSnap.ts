@@ -4,7 +4,7 @@
  */
 
 import type { GridGeometry } from '../grid/gridDistance';
-import { hexVertices } from '../grid/hexGeometry';
+import { hexVertices, isHexGridType } from '../grid/hexGeometry';
 import type { Point } from '../types/visionTypes';
 import { cellCentreAt, hexLayoutOf } from './measureGrid';
 
@@ -57,4 +57,22 @@ export function snapAreaEnd(grid: GridGeometry | null, origin: Point, pointer: P
   if (!snaps(grid, free) || !(length > 0)) return { x: pointer.x, y: pointer.y };
   const scale = (Math.max(1, Math.round(length / grid.size)) * grid.size) / length;
   return { x: origin.x + x * scale, y: origin.y + y * scale };
+}
+
+/**
+ * A square area's far corner: the pointer's direction rounds to one of the grid's eight ways, and
+ * the square reaches along it to the nearest whole half-cell step, so its sides run along the
+ * grid's lines (or across them at 45°) and its corners lie where the areas' origins do. On a hex
+ * grid a square has no grid direction to take: it measures as any area does (`snapAreaEnd`).
+ */
+export function snapSquareEnd(grid: GridGeometry | null, origin: Point, pointer: Point, free = false): Point {
+  const vx = pointer.x - origin.x;
+  const vy = pointer.y - origin.y;
+  if (!snaps(grid, free) || isHexGridType(grid.type) || !(vx || vy)) return { x: pointer.x, y: pointer.y };
+  const octant = ((Math.round(Math.atan2(vy, vx) / (Math.PI / 4)) % 8) + 8) % 8;
+  const dx = Math.round(Math.cos(octant * Math.PI / 4));
+  const dy = Math.round(Math.sin(octant * Math.PI / 4));
+  const half = grid.size / 2;
+  const steps = Math.round(Math.max(Math.abs(vx), Math.abs(vy)) / half);
+  return { x: origin.x + dx * steps * half, y: origin.y + dy * steps * half };
 }

@@ -64,7 +64,7 @@ function standalone(): {
   shown.parts = parts;
   const live = new LiveMeasuring({
     store: { getState: () => state },
-    grid: { getOptions: () => GRID, snapToCellCenter: (x, y) => ({ x: Math.floor(x / CELL) * CELL + CELL / 2, y: Math.floor(y / CELL) * CELL + CELL / 2 }) },
+    grid: { getOptions: () => GRID },
     layer,
     parts,
     measuring: () => input.measuring,
@@ -139,6 +139,27 @@ describe('the measure tool without a view\'s store', () => {
     s.pointer('pointermove', 455, 245);
     s.pointer('pointerup', 455, 245);
     expect(s.kept).toEqual([{ id: 'own0', kind: 'measure', shape: 'ruler', points: [{ x: 105, y: 105 }, { x: 315, y: 105 }, { x: 315, y: 245 }, { x: 455, y: 245 }] }]);
+  });
+
+  it('snaps a ruler\'s points to the nearest of a cell\'s centre, corner and edge middle, as the Draw tool\'s are', () => {
+    const s = (tool = standalone());
+    s.tool.keep = true;
+    s.pointer('pointerdown', 485, 100);
+    s.pointer('pointermove', 627, 173);
+    s.pointer('pointerup', 627, 173);
+    // Half a cell from the centre (455, 105) the start takes the corner (490, 105), and (627, 173) the centre (630, 175).
+    expect(s.kept).toEqual([{ id: 'own0', kind: 'measure', shape: 'ruler', points: [{ x: 490, y: 105 }, { x: 630, y: 175 }] }]);
+  });
+
+  it('rounds a square\'s far corner to the grid\'s eight ways, so its sides run along the grid\'s lines', () => {
+    const s = (tool = standalone());
+    s.tool.keep = true;
+    s.tool.mode = 'square';
+    s.pointer('pointerdown', 105, 105);
+    s.pointer('pointermove', 300, 400);
+    s.pointer('pointerup', 300, 400);
+    // The pointer asked for 56°, which rounds to the diagonal: eight half-cells out on both axes.
+    expect(s.kept).toEqual([{ id: 'own0', kind: 'measure', shape: 'square', points: [{ x: 105, y: 105 }, { x: 385, y: 385 }] }]);
   });
 
   it('draws an area\'s body where it is laid, cut by the map\'s walls, and nothing of the area above the lighting but its size', () => {
