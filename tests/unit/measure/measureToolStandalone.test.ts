@@ -151,6 +151,16 @@ describe('the measure tool without a view\'s store', () => {
     expect(s.kept).toEqual([{ id: 'own0', kind: 'measure', shape: 'ruler', points: [{ x: 490, y: 105 }, { x: 630, y: 175 }] }]);
   });
 
+  it('ends a measurement placed click by click on a right-click, as Enter does', () => {
+    const s = (tool = standalone());
+    s.tool.keep = true;
+    s.pointer('pointerdown', 105, 105);
+    s.pointer('pointerup', 105, 105);
+    s.pointer('pointermove', 315, 105);
+    s.rightDown();
+    expect(s.kept).toEqual([{ id: 'own0', kind: 'measure', shape: 'ruler', points: [{ x: 105, y: 105 }, { x: 315, y: 105 }] }]);
+  });
+
   it('rounds a square\'s far corner to the grid\'s eight ways, so its sides run along the grid\'s lines', () => {
     const s = (tool = standalone());
     s.tool.keep = true;

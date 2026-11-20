@@ -55,7 +55,7 @@ describe('WallEditor', () => {
     const { editor, store, wall } = setup();
     expect(editor.pointerDown({ x: 100, y: 100 }, false, false)).toBe(true);
     editor.pointerMove({ x: 140, y: 160 });
-    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 140, y: 140 });
+    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 140, y: 175 });
   });
 
   // Whoever hides the layer ends what was under way (`afterVisibilityChange`); the editor itself
@@ -109,22 +109,22 @@ describe('WallEditor joining walls', () => {
   it('starts a wall on a wall end clicked in place, joined to it, and leaves that end where it was', () => {
     const { editor, store, wall } = setup();
     click(editor, { x: 302, y: 103 });
-    // Away from ends the corner lands on the grid (70px cells); the joined end itself stays put.
+    // Away from ends the corner lands on the grid's half-cell points (70px cells); the joined end itself stays put.
     click(editor, { x: 300, y: 250 });
     expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 300, y: 100 });
-    expect(others(store, wall)).toMatchObject([{ p1: { x: 300, y: 100 }, p2: { x: 280, y: 280 } }]);
+    expect(others(store, wall)).toMatchObject([{ p1: { x: 300, y: 100 }, p2: { x: 315, y: 245 } }]);
   });
 
   it('ends a wall on a wall end close by, on the grid rather than a wall line it crosses, and where the pointer is with Alt', () => {
     const { editor, store, wall } = setup();
     click(editor, { x: 500, y: 400 });
     click(editor, { x: 306, y: 104 });
-    expect(others(store, wall)).toMatchObject([{ p1: { x: 490, y: 420 }, p2: { x: 300, y: 100 } }]);
+    expect(others(store, wall)).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 300, y: 100 } }]);
     click(editor, { x: 500, y: 500 });
     click(editor, { x: 200, y: 100 });
     click(editor, { x: 600, y: 500 });
     click(editor, { x: 306, y: 104 }, true);
-    expect(others(store, wall).map((other) => other.p2)).toEqual([{ x: 300, y: 100 }, { x: 210, y: 70 }, { x: 306, y: 104 }]);
+    expect(others(store, wall).map((other) => other.p2)).toEqual([{ x: 300, y: 100 }, { x: 210, y: 105 }, { x: 306, y: 104 }]);
     expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 300, y: 100 });
   });
 
@@ -146,12 +146,12 @@ describe('WallEditor joining walls', () => {
     drag(editor, { x: 300, y: 100 }, { x: 494, y: 305 });
     expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 500, y: 300 });
     drag(editor, { x: 500, y: 300 }, { x: 520, y: 330 });
-    // Away from ends the joint lands on the grid (70px cells), both walls moving as one.
-    expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 490, y: 350 });
-    expect(store.getState().objects.walls[other]?.p1).toEqual({ x: 490, y: 350 });
+    // Away from ends the joint lands on the grid's half-cell points (70px cells), both walls moving as one.
+    expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 525, y: 315 });
+    expect(store.getState().objects.walls[other]?.p1).toEqual({ x: 525, y: 315 });
     // Never onto its own wall's far end.
     drag(editor, { x: 600, y: 300 }, { x: 523, y: 333 });
-    expect(store.getState().objects.walls[other]?.p2).toEqual({ x: 523, y: 333 });
+    expect(store.getState().objects.walls[other]?.p2).toEqual({ x: 525, y: 350 });
   });
 });
 
@@ -211,9 +211,9 @@ describe('the wall menu', () => {
       [{ x: 160, y: 100 }, { x: 300, y: 100 }],
     ]));
     expect(sides).toHaveLength(2);
-    // The dragged joint lands on the grid (70px cells) where no wall end is close.
+    // The dragged joint lands on the grid's half-cell points (70px cells) where no wall end is close.
     drag(editor, { x: 160, y: 100 }, { x: 170, y: 140 });
-    expect(Object.values(store.getState().objects.walls).flatMap((side) => [side.p1, side.p2])).toEqual(expect.arrayContaining([{ x: 140, y: 140 }, { x: 140, y: 140 }]));
+    expect(Object.values(store.getState().objects.walls).flatMap((side) => [side.p1, side.p2])).toEqual(expect.arrayContaining([{ x: 175, y: 140 }, { x: 175, y: 140 }]));
     store.temporal.getState().undo();
     store.temporal.getState().undo();
     expect(Object.values(store.getState().objects.walls).map((side) => [side.p1, side.p2])).toEqual([[{ x: 100, y: 100 }, { x: 300, y: 100 }]]);
@@ -316,11 +316,11 @@ describe('the wall marquee', () => {
 });
 
 describe('dragging walls by their lines', () => {
-  it('moves a wall by its line on the crossings of its first end\'s class, one undo step', () => {
+  it('moves a wall by its line on the half-cell points of its first end\'s class, one undo step', () => {
     const { editor, store, wall } = setup();
     drag(editor, { x: 160, y: 102 }, { x: 240, y: 140 });
-    // The anchor (100,100) rides to (210,140); the whole wall follows at (110,40).
-    expect(store.getState().objects.walls[wall]).toMatchObject({ p1: { x: 210, y: 140 }, p2: { x: 410, y: 140 } });
+    // The anchor (100,100) rides to (175,140); the whole wall follows at (75,40).
+    expect(store.getState().objects.walls[wall]).toMatchObject({ p1: { x: 175, y: 140 }, p2: { x: 375, y: 140 } });
     store.temporal.getState().undo();
     expect(store.getState().objects.walls[wall]).toMatchObject({ p1: { x: 100, y: 100 }, p2: { x: 300, y: 100 } });
   });

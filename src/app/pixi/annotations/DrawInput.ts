@@ -54,8 +54,8 @@ export interface DrawKeys {
  * pointer while the tool is `enabled`, and to the keys of a shape under way only while there is
  * one, in the capture phase, so Space adds a corner before the map's hotkeys open the command
  * palette. The primary button draws; any other is left to the viewport (a right-drag pans), but a
- * right-click while a line is being drawn corners it, heard on the canvas's compatibility mousedown
- * — the pointer events never tell of a second button while one is held.
+ * right-click corners a drag's line and ends a shape placed click by click, heard on the canvas's
+ * compatibility mousedown — the pointer events never tell of a second button while one is held.
  *
  * A shape placed click by click waits between its clicks and holds keys meanwhile, so it must not
  * outlast the GM's attention: it is dropped as soon as the map is no longer what the GM works on.
@@ -324,15 +324,17 @@ export class DrawInput {
   }
 
   /**
-   * A right-click while the primary button is held — a line being drawn by dragging — never
-   * reaches the pointer events: with a button down, Chromium sends no other button's `pointerdown`
-   * on the same pointer, only this compatibility `mousedown`. It corners the line, as Space does;
-   * with the button up, a right-drag stays the viewport's pan.
+   * The right button's two duties while a shape is under way, both heard here because the pointer
+   * events tell of a second button only through this compatibility `mousedown` while the first is
+   * held. With the primary button down — a line being drawn by dragging — it corners the line, as
+   * Space does. Between the clicks of a shape placed click by click it ends the shape, as Enter
+   * does. With nothing being drawn, a right-drag stays the viewport's pan.
    */
   private readonly onCanvasMouseDown = (event: MouseEvent): void => {
     if (event.button !== 2 || !this.gesture.active) return;
     event.preventDefault();
-    this.apply(this.gesture.corner(), false);
+    if (this.pressedAt) this.apply(this.gesture.corner(), false);
+    else this.apply(this.gesture.finish(), false);
   };
 
   private release(): void {
