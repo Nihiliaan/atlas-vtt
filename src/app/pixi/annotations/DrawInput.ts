@@ -53,7 +53,9 @@ export interface DrawKeys {
  * The Draw tool's pointer and keys on a viewport, handed to a `DrawGesture`. It listens to the
  * pointer while the tool is `enabled`, and to the keys of a shape under way only while there is
  * one, in the capture phase, so Space adds a corner before the map's hotkeys open the command
- * palette. The primary button draws; any other is left to the viewport (a right-drag pans).
+ * palette. The primary button draws; any other is left to the viewport (a right-drag pans), but a
+ * right-click while a line is being drawn corners it, heard on the canvas's compatibility mousedown
+ * — the pointer events never tell of a second button while one is held.
  *
  * A shape placed click by click waits between its clicks and holds keys meanwhile, so it must not
  * outlast the GM's attention: it is dropped as soon as the map is no longer what the GM works on.
@@ -310,14 +312,28 @@ export class DrawInput {
     win?.addEventListener('blur', this.drop);
     doc.addEventListener('pointerdown', this.onPressInDocument, true);
     doc.addEventListener('focusin', this.onFocusIn);
+    this.canvas.addEventListener('mousedown', this.onCanvasMouseDown, true);
     this.letGo = (): void => {
       win?.removeEventListener('keydown', this.onKeyDown, true);
       win?.removeEventListener('keyup', this.onKeyUp, true);
       win?.removeEventListener('blur', this.drop);
       doc.removeEventListener('pointerdown', this.onPressInDocument, true);
       doc.removeEventListener('focusin', this.onFocusIn);
+      this.canvas.removeEventListener('mousedown', this.onCanvasMouseDown, true);
     };
   }
+
+  /**
+   * A right-click while the primary button is held — a line being drawn by dragging — never
+   * reaches the pointer events: with a button down, Chromium sends no other button's `pointerdown`
+   * on the same pointer, only this compatibility `mousedown`. It corners the line, as Space does;
+   * with the button up, a right-drag stays the viewport's pan.
+   */
+  private readonly onCanvasMouseDown = (event: MouseEvent): void => {
+    if (event.button !== 2 || !this.gesture.active) return;
+    event.preventDefault();
+    this.apply(this.gesture.corner(), false);
+  };
 
   private release(): void {
     this.letGo?.();
