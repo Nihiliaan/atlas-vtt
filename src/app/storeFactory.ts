@@ -336,7 +336,6 @@ export interface ViewAtlasState extends ViewState {
   openDungeonGenerator: UISlice['openDungeonGenerator'];
   closeDungeonGenerator: UISlice['closeDungeonGenerator'];
   setRoofsHidden: UISlice['setRoofsHidden'];
-  setTempSelect: UISlice['setTempSelect'];
   setGridSettingsOpen: UISlice['setGridSettingsOpen'];
   setDMScreenOpen: UISlice['setDMScreenOpen'];
   setDMScreenPage: UISlice['setDMScreenPage'];

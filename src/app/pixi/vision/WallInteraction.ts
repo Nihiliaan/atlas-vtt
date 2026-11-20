@@ -324,6 +324,18 @@ export class WallInteraction {
     this.syncRendererSelection();
   }
 
+  /** The lights of a marquee's take: `addToSelection` joins them to what is selected, else they replace it. */
+  selectLights(lightIds: readonly string[], addToSelection: boolean): void {
+    if (addToSelection) {
+      for (const lightId of lightIds) this.selectedLightIds.add(lightId);
+    } else {
+      this.selectedLightIds = new Set(lightIds);
+      this.selectedWallIds.clear();
+    }
+
+    this.syncRendererSelection();
+  }
+
   /**
    * Lets go of the selected walls and lights the floor shown does not hold: those of a floor the GM
    * left, or deleted. No edit of the selection reaches what the GM cannot see.

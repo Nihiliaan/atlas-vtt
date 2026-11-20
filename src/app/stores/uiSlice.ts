@@ -53,8 +53,6 @@ export interface UISlice extends ViewUIState {
   /** Closes the generator opening `id`; one opened since stays. */
   closeDungeonGenerator: (id: number) => void;
   setRoofsHidden: (hidden: boolean) => void;
-  /** While the modifier key that selects is held, the tool in hand takes what is drawn instead (`pressScope`): released, the tool is itself again. */
-  setTempSelect: (on: boolean) => void;
 }
 
 /** Default state — all panels closed. `drawTool` is what the Draw tool starts with: its defaults, or what the device remembered. */
@@ -84,7 +82,6 @@ export function createInitialUIState(drawTool: DrawToolChoices = DEFAULT_DRAW_TO
   | 'isToolbarEditing'
   | 'dungeonGenerator'
   | 'roofsHidden'
-  | 'tempSelect'
 > {
   return {
     isGridSettingsOpen: false,
@@ -111,7 +108,6 @@ export function createInitialUIState(drawTool: DrawToolChoices = DEFAULT_DRAW_TO
     isToolbarEditing: false,
     dungeonGenerator: null,
     roofsHidden: false,
-    tempSelect: false,
   };
 }
 
@@ -153,7 +149,6 @@ export function createUIActions(
   | 'openDungeonGenerator'
   | 'closeDungeonGenerator'
   | 'setRoofsHidden'
-  | 'setTempSelect'
 > {
   return {
     setGridSettingsOpen: (open) => set((draft) => { draft.isGridSettingsOpen = open; }),
@@ -230,6 +225,5 @@ export function createUIActions(
       if (draft.dungeonGenerator?.id === id) draft.dungeonGenerator = null;
     }),
     setRoofsHidden: (hidden) => set((draft) => { draft.roofsHidden = hidden; }),
-    setTempSelect: (on) => set((draft) => { draft.tempSelect = on; }),
   };
 }

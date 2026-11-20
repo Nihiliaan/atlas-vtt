@@ -40,9 +40,9 @@ function byId(list: readonly Annotation[]): Map<string, Annotation> {
   return map;
 }
 
-/** What says whether a press on the empty map draws a marquee, and what it takes: the tool, in the Draw tool its mode, and the key that selects while it is held over the tools that have a Select mode of their own. */
-const marqueeScope = (state: Pick<ViewAtlasState, 'activeTool' | 'drawTool' | 'isPlayerView' | 'tempSelect'>): PressScope =>
-  state.tempSelect && (state.activeTool === 'draw' || state.activeTool === 'wall') ? 'all' : pressScope(state.activeTool, state.drawTool.mode);
+/** What says whether a press on the empty map draws a marquee, and what it takes: the tool, and in the Draw tool its mode. */
+const marqueeScope = (state: Pick<ViewAtlasState, 'activeTool' | 'drawTool' | 'isPlayerView'>): PressScope =>
+  pressScope(state.activeTool, state.drawTool.mode);
 /** A marquee is drawn with the move and select tools, and in the GM's Draw tool's Select mode, which takes what is drawn. */
 const drawsMarquee = (scope: PressScope, state: Pick<ViewAtlasState, 'activeTool' | 'isPlayerView'>): boolean =>
   scope === 'move' || (scope === 'all' && state.activeTool === 'draw' && !state.isPlayerView);
@@ -214,9 +214,8 @@ export class SelectionManager {
     const scope = marqueeScope(this.store.getState());
     if (!drawsMarquee(scope, this.store.getState())) return;
     
-    // Only handle left mouse button (button 0) for marquee selection; while the key that selects
-    // is held, a Ctrl+click on macOS is one too, whatever the platform makes of the pair.
-    if (!isPrimaryPress(e) && !(this.store.getState().tempSelect && e.button === 0)) return;
+    // Only handle left mouse button (button 0) for marquee selection
+    if (!isPrimaryPress(e)) return;
 
     // Skip if another handler already claimed this event (e.g. a token or pin click)
     if (isHandled(e)) return;
@@ -313,9 +312,8 @@ export class SelectionManager {
       Math.abs(worldPos.y - this.selectionStart.y)
     );
     // A marquee takes tokens alone in the move and select tools: drawings and texts are selected
-    // by a press, and the bar under them is theirs. In the Draw tool's Select mode — and while the
-    // key that selects is held over it — it takes the drawings and texts its box reaches instead,
-    // where they are what the mode works on, and no token.
+    // by a press, and the bar under them is theirs. In the Draw tool's Select mode it takes the
+    // drawings and texts its box reaches instead, where they are what the mode works on, and no token.
     const state = this.store.getState();
     if (scope === 'all' && state.activeTool === 'draw' && !state.isPlayerView) {
       const ids: string[] = [];

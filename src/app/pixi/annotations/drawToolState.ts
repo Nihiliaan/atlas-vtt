@@ -24,7 +24,7 @@ export interface AnnotationObjects {
 }
 
 /** What of a view's state says which annotations are selected and what takes the pointer. */
-export type SelectionState = Pick<ViewState, 'levels' | 'viewedLevel' | 'selectedIds' | 'activeTool' | 'drawTool' | 'tempSelect'> & { objects: AnnotationObjects };
+export type SelectionState = Pick<ViewState, 'levels' | 'viewedLevel' | 'selectedIds' | 'activeTool' | 'drawTool'> & { objects: AnnotationObjects };
 
 /**
  * Writes where annotations lie (`placeAnnotations`): one write. `by` is the one map of the plane
