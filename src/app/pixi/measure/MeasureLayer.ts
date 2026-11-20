@@ -121,6 +121,9 @@ export class MeasureLayer {
     return this.live.labelLayer.visible && this.pin.contains(point);
   }
 
+  /** The measurements others are making, one drawer per maker, drawn with this layer's own surfaces. */
+  private readonly remoteLive = new Map<string, DrawnMeasure>();
+
   /** The kept measurements to show, in order: what left the list goes, what is new or another object is drawn. */
   setKept(list: readonly KeptMeasure[]): void {
     if (list === this.list) return;
@@ -191,6 +194,28 @@ export class MeasureLayer {
     return this.kept.get(id)?.drawn.tokens(this.look()) ?? [];
   }
 
+  /**
+   * The measurement someone else is making, drawn where Atlas draws its own live one, with this
+   * layer's own surfaces: one drawer per maker (`key`), gone once told null. Only the drawing is
+   * another's — the look, the walls it stops at and the labels are this map's own.
+   */
+  drawRemoteLive(key: string, measurement: Measurement | null, color: string | null): void {
+    const known = this.remoteLive.get(key);
+    if (measurement === null) {
+      if (known) {
+        known.destroy();
+        this.remoteLive.delete(key);
+      }
+      return;
+    }
+    let drawn = known;
+    if (drawn === undefined) {
+      drawn = new DrawnMeasure(this.surfaces);
+      this.remoteLive.set(key, drawn);
+    }
+    drawn.draw(measurement, colorOf(color), this.look());
+  }
+
   /** The tokens of the level shown are others, or stand elsewhere: the areas that mark theirs count them again. */
   tokensChanged(): void {
     let look: MeasureLook | null = null;
@@ -224,6 +249,8 @@ export class MeasureLayer {
   }
 
   destroy(): void {
+    for (const drawn of this.remoteLive.values()) drawn.destroy();
+    this.remoteLive.clear();
     for (const { drawn } of this.kept.values()) drawn.destroy();
     this.kept.clear();
     this.pin.destroy();
