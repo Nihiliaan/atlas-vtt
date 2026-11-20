@@ -37,8 +37,9 @@ function makeController(options: { player: boolean; remoteView: RemoteViewState 
   } as never);
   const handler = (name: string) => (viewport.on as ReturnType<typeof vi.fn>).mock.calls.find(([event]: [string]) => event === name)![1];
   const dragTo = (x: number, y: number): void => {
-    handler('pointermove')({ global: { x, y } });
-    handler('pointerup')({ global: { x, y } });
+    handler('pointermove')({ global: { x, y }, button: 0, buttons: 1 });
+    // The release is the primary button's (`isPrimaryPress`): a right-click mid-drag is a waypoint, not a drop.
+    handler('pointerup')({ global: { x, y }, button: 0, buttons: 1 });
   };
   return { controller, viewport, setSelection, drops, press, dragTo, handler, state, eventBus, sprites };
 }

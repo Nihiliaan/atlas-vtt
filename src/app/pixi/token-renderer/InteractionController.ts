@@ -51,7 +51,7 @@ import { selectionResources, type SelectionResource } from '../../resources/sele
 import { SelectionResourceEditing } from '../selectionResourceEditor';
 import { holdTokens } from '../../lighting/sightOnDrop';
 import { dropTokensOnStairs, type StairsMenuPlace } from './stairsDrop';
-import { mayDragInRemoteView, REMOTE_DRAG_CANCEL, REMOTE_TOKEN_DROPPED, remoteDropPoint } from '../../remote-view/remoteDrag';
+import { mayDragInRemoteView, REMOTE_DRAG_CANCEL, REMOTE_TOKEN_DRAGGED, REMOTE_TOKEN_DROPPED, remoteDropPoint } from '../../remote-view/remoteDrag';
 import { extensionTokenMenuEntries } from '../../extensions/menuEntries';
 import type { TokenPreviewAnchor } from '../../services/NotePreviewUIManager';
 import type { ArtFloors } from '../../levels/levelSurfaces';
@@ -412,6 +412,10 @@ export class InteractionController implements ITokenInteractionController {
       // Sight waits for the drop when the scene has sight on drop on (`SightTokens`). Persistence
       // is debounced, and the open history transaction keeps these writes out of the undo stack.
       this.store.getState().setTokenPositions(updates);
+      // A remote view's owner follows the drag live (`tokens.drag`): one message per token per move.
+      if (this.store.getState().remoteView !== null) {
+        for (const { id, x, y } of updates) this.eventBus.emit(REMOTE_TOKEN_DRAGGED, { tokenId: id, x, y });
+      }
     }
     
     // Schedule UI update

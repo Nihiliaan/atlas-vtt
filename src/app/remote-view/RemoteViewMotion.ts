@@ -8,7 +8,7 @@ import type { Viewport } from 'pixi-viewport';
 import type { TokenMove } from '../../api/types/tokens';
 import type { ViewCamera } from '../services/presentedCamera';
 import type { ViewAtlasStore } from '../storeFactory';
-import { cancelLostDrag, mayDragInRemoteView, REMOTE_DRAG_CANCEL, REMOTE_TOKEN_DROPPED, type RemoteDrop } from './remoteDrag';
+import { cancelLostDrag, mayDragInRemoteView, REMOTE_DRAG_CANCEL, REMOTE_TOKEN_DRAGGED, REMOTE_TOKEN_DROPPED, type RemoteDrop } from './remoteDrag';
 import { callGuarded, ListenerSet } from './listeners';
 import { framesIn, ViewportFollower, type FollowViewport } from './ViewportFollower';
 
@@ -41,6 +41,10 @@ const isFiniteNumber = (value: unknown): value is number => typeof value === 'nu
 
 export class RemoteViewMotion {
   readonly drops = new ListenerSet<(move: TokenMove) => void>('onTokenDrop');
+  /** Every move of a drag in progress, at the pointer's own rate (`REMOTE_TOKEN_DRAGGED`). */
+  readonly dragMoves = new ListenerSet<(move: TokenMove) => void>('onTokenDragMove');
+  /** A drag in progress ended without a drop (a remote drag is one token at a time): the token goes back where the scene has it. */
+  readonly dragCancels = new ListenerSet<() => void>('onTokenDragCancel');
   readonly cameraMoves = new ListenerSet<(byUser: boolean) => void>('onCameraMoved');
   private readonly follower: ViewportFollower | null;
 
@@ -52,6 +56,8 @@ export class RemoteViewMotion {
       ...(host.windowOf ? { frames: framesIn(host.windowOf) } : {}),
     }) : null;
     host.eventBus.on(REMOTE_TOKEN_DROPPED, this.onDrop);
+    host.eventBus.on(REMOTE_TOKEN_DRAGGED, this.onDragMove);
+    host.eventBus.on(REMOTE_DRAG_CANCEL, this.onDragCancel);
     host.eventBus.on('map-image-updated', this.onBackgroundMoved);
   }
 
@@ -86,8 +92,12 @@ export class RemoteViewMotion {
 
   dispose(): void {
     this.drops.close();
+    this.dragMoves.close();
+    this.dragCancels.close();
     this.cameraMoves.close();
     this.host.eventBus.off(REMOTE_TOKEN_DROPPED, this.onDrop);
+    this.host.eventBus.off(REMOTE_TOKEN_DRAGGED, this.onDragMove);
+    this.host.eventBus.off(REMOTE_DRAG_CANCEL, this.onDragCancel);
     this.host.eventBus.off('map-image-updated', this.onBackgroundMoved);
     this.follower?.dispose();
   }
@@ -98,6 +108,17 @@ export class RemoteViewMotion {
       for (const listener of this.drops.list()) callGuarded('token drop', listener, move);
     }
     this.host.refreshScene();
+  };
+
+  private readonly onDragMove = (drag: RemoteDrop): void => {
+    if (!mayDragInRemoteView(this.host.atlasStore.getState(), drag.tokenId)) return;
+    const move: TokenMove = Object.freeze({ tokenId: drag.tokenId, x: drag.x, y: drag.y });
+    for (const listener of this.dragMoves.list()) callGuarded('token drag', listener, move);
+  };
+
+  private readonly onDragCancel = (): void => {
+    // A remote drag is one token at a time, so the owner knows which one this ends.
+    for (const listener of this.dragCancels.list()) callGuarded('token drag cancel', listener);
   };
 
   private readonly onBackgroundMoved = (): void => {

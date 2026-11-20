@@ -6,6 +6,7 @@ import { isLoaded, isRemoteView } from './viewInfo';
 import type { ViewTracker } from './viewTracker';
 import type { Point, ViewId } from './types/common';
 import type { TokenMove, TokenMoveOptions, TokenMoveResult, TokensApi } from './types/tokens';
+import { tokenDrag, type TokenDragPhase, type TokenDragResult } from './tokenDrag';
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
@@ -79,6 +80,8 @@ export function tokensApi(tracker: ViewTracker): TokensApi {
       if (!view) return frozenPoint(point);
       return frozenPoint(snapDroppedToken(view.atlasStore.getState().grid, { x: point.x, y: point.y }, tokenSize));
     },
+    drag: (viewId: ViewId, tokenId: string, x: number, y: number, phase: TokenDragPhase): TokenDragResult =>
+      tokenDrag(tracker, viewId, tokenId, x, y, phase),
     move: (viewId: ViewId, moves: readonly TokenMove[], options?: TokenMoveOptions): TokenMoveResult => {
       const { snap, clampToMap, allowHidden } = settled(options);
       const wanted = lastMoves(moves);

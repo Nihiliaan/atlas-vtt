@@ -62,6 +62,8 @@ export class RemoteViewHandle implements RemoteViewOwner {
       setCamera: (camera: ViewCamera, options?: { animate?: boolean; padded?: boolean }): void => { this.motion?.setCamera(camera, options); },
       cancelDrag: (): void => { this.motion?.cancelDrag(); },
       onTokenDrop: (listener: (move: TokenMove) => void): Disposer => this.motion?.drops.add(listener) ?? noop,
+      onTokenDragMove: (listener: (move: TokenMove) => void): Disposer => this.motion?.dragMoves.add(listener) ?? noop,
+      onTokenDragCancel: (listener: () => void): Disposer => this.motion?.dragCancels.add(listener) ?? noop,
       onCameraMoved: (listener: (byUser: boolean) => void): Disposer => this.motion?.cameraMoves.add(listener) ?? noop,
       setStatus: (status: unknown): void => { this.setStatus(status); },
       onStatusAction: (listener: (id: string) => void): Disposer => this.statusActions.add(listener),

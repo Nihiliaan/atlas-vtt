@@ -38,6 +38,21 @@ export interface TokensApi {
    * last position. Throws when `moves` is not a list or `options` is malformed.
    */
   move(viewId: ViewId, moves: readonly TokenMove[], options?: TokenMoveOptions): TokenMoveResult;
+  /**
+   * Follows one player's drag of a token live, as the GM's own drag runs (`holdTokens`, wall-stopped
+   * on a lit scene, the whole drag one undo step): `start` takes the token (refused while the GM holds
+   * one), `move` carries it towards the point, `end` puts it down as a GM drop would (snapped, stacked,
+   * committed) and `cancel` puts it back where it was taken from (nothing committed). Beyond the vendor
+   * shape (a deliberate superset, recorded as a deviation). Throws when any argument is malformed;
+   * semantic refusals read `ok: false` with a `reason`.
+   */
+  drag(viewId: ViewId, tokenId: string, x: number, y: number, phase: TokenDragPhase): TokenDragResult;
 }
+
+/** The phases of a player's drag the GM follows. */
+export type TokenDragPhase = 'start' | 'move' | 'end' | 'cancel';
+
+/** Whether the phase was written; a refusal says nothing about other tokens. */
+export type TokenDragResult = { readonly ok: true } | { readonly ok: false; readonly reason: 'not-loaded' | 'unknown-token' | 'hidden' | 'held' | 'invalid-position' | 'no-place' | 'foreign' };
 
 export type { Disposer };
