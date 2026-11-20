@@ -26,6 +26,7 @@ export const toolbar = {
   'toolbar.rectangle': 'Rectangle',
   'toolbar.drawRooms': 'Draw rooms',
   'toolbar.drawWalls': 'Draw walls',
+  'toolbar.selectWalls': 'Select walls',
   'toolbar.shapeWalls': 'Shape walls',
   'toolbar.shapeWallsTip': 'Draw the shape outline as plain walls, like walls drawn by hand: nothing of the rooms already there changes. Hold Shift to snap its corners to the grid',
   'toolbar.pointToPoint': 'Point to point',
