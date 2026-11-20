@@ -47,7 +47,9 @@ export interface MeasureKeys {
  * pointer while the tool is `enabled`, and to the keys of a measurement under way only while there is
  * one: in the capture phase, as a token drag does, so Space adds a corner before the map's hotkeys
  * open the command palette. The primary button measures; any other is left to the viewport (a
- * right-drag pans).
+ * right-drag pans), but a right-click while a measurement is under way corners the ruler, heard on
+ * the canvas's compatibility mousedown — the pointer events never tell of a second button while one
+ * is held.
  *
  * A measurement placed click by click waits between its clicks, and must not outlast the GM's
  * attention: it holds keys, and Enter finishes it. So it is dropped, leaving nothing, as soon as
@@ -252,14 +254,28 @@ export class MeasureInput {
     win?.addEventListener('blur', this.drop);
     doc.addEventListener('pointerdown', this.onPressInDocument, true);
     doc.addEventListener('focusin', this.onFocusIn);
+    this.canvas.addEventListener('mousedown', this.onCanvasMouseDown, true);
     this.letGo = (): void => {
       win?.removeEventListener('keydown', this.onKeyDown, true);
       win?.removeEventListener('keyup', this.onKeyUp, true);
       win?.removeEventListener('blur', this.drop);
       doc.removeEventListener('pointerdown', this.onPressInDocument, true);
       doc.removeEventListener('focusin', this.onFocusIn);
+      this.canvas.removeEventListener('mousedown', this.onCanvasMouseDown, true);
     };
   }
+
+  /**
+   * A right-click while the primary button is held — a drag measuring a stretch, or a measurement
+   * placed click by click — never reaches the pointer events: with a button down, Chromium sends no
+   * other button's `pointerdown` on the same pointer, only this compatibility `mousedown`. It
+   * corners the ruler, as Space does; with the button up, a right-drag stays the viewport's pan.
+   */
+  private readonly onCanvasMouseDown = (event: MouseEvent): void => {
+    if (event.button !== 2 || !this.gesture.active) return;
+    event.preventDefault();
+    this.apply(this.gesture.corner(), false);
+  };
 
   private release(): void {
     this.letGo?.();
