@@ -9,6 +9,8 @@ import { Application, Container, type FederatedPointerEvent, type Renderer } fro
 import { runInBackground } from './utils/backgroundTask';
 import { Viewport } from "pixi-viewport"; // Keep for type, but instance comes from PixiAppManager
 import { Platform, WorkspaceLeaf } from 'obsidian';
+import type { DrawMode } from "./annotations/annotationTypes";
+import type { WallToolSubMode } from "./lighting/lightingTool";
 import { GridOptions, GridSystem, GridType } from "./grid/GridSystem";
 import { parseGridColor } from "./grid/gridContrastColor";
 import { cellNumberStyleOfGrid } from "./grid/cellNumbering";
@@ -1143,20 +1145,34 @@ export class PixiRendererOrchestrator { // Renamed class
     
     document.addEventListener('keydown', handleKeyDown);
 
-    // While the key that selects is held, the tool in hand takes what is drawn instead of making
-    // anything (`tempSelect`, `pressScope`): Ctrl on Windows and Linux, Cmd on macOS, where Ctrl
+    // While the key that selects is held, the Draw tool and the lighting tool are really in their
+    // Select modes — the bars show it, and every press takes what is drawn or walled — and on its
+    // release the modes in hand come back. Ctrl on Windows and Linux; Cmd on macOS, where Ctrl
     // +click already means a secondary click. Text fields and dialogs hold their own keys
-    // (`canRunMapHotkeys`), and the flag falls with the key, the window or the view.
+    // (`canRunMapHotkeys`), and the restore falls with the key, the window or the view.
     const selectKey = (e: KeyboardEvent): boolean => (Platform.isMacOS ? e.key === 'Meta' : e.key === 'Control');
+    let selectRestore: { tool: 'draw' | 'wall'; mode: string } | null = null;
+    const restoreSelect = (): void => {
+      if (!selectRestore) return;
+      const { tool, mode } = selectRestore;
+      selectRestore = null;
+      if (tool === 'draw') this.store.getState().setDrawTool({ mode: mode as DrawMode });
+      else this.store.getState().setLightingTool({ mode: mode as WallToolSubMode });
+    };
     const handleSelectKeyDown = (e: KeyboardEvent): void => {
       if (!selectKey(e) || e.repeat || !canRunMapHotkeys(e, this.viewId)) return;
-      this.store.getState().setTempSelect(true);
+      const { activeTool, drawTool, lightingTool } = this.store.getState();
+      const mode = activeTool === 'draw' ? drawTool.mode : activeTool === 'wall' ? lightingTool.mode : null;
+      if (mode === null || mode === 'select') return;
+      selectRestore = { tool: activeTool as 'draw' | 'wall', mode };
+      if (activeTool === 'draw') this.store.getState().setDrawTool({ mode: 'select' });
+      else this.store.getState().setLightingTool({ mode: 'select' });
     };
     const handleSelectKeyUp = (e: KeyboardEvent): void => {
       if (!selectKey(e)) return;
-      this.store.getState().setTempSelect(false);
+      restoreSelect();
     };
-    const handleSelectBlur = (): void => this.store.getState().setTempSelect(false);
+    const handleSelectBlur = (): void => restoreSelect();
     document.addEventListener('keydown', handleSelectKeyDown);
     document.addEventListener('keyup', handleSelectKeyUp);
     window.addEventListener('blur', handleSelectBlur);
@@ -1166,7 +1182,7 @@ export class PixiRendererOrchestrator { // Renamed class
       document.removeEventListener('keydown', handleSelectKeyDown);
       document.removeEventListener('keyup', handleSelectKeyUp);
       window.removeEventListener('blur', handleSelectBlur);
-      this.store.getState().setTempSelect(false);
+      restoreSelect();
       unbindMovementKeys();
     };
   }
