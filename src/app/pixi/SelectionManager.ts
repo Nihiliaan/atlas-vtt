@@ -40,9 +40,9 @@ function byId(list: readonly Annotation[]): Map<string, Annotation> {
   return map;
 }
 
-/** What says whether a press on the empty map draws a marquee, and what it takes: the tool, in the Draw tool its mode, and the key that selects while it is held. */
+/** What says whether a press on the empty map draws a marquee, and what it takes: the tool, in the Draw tool its mode, and the key that selects while it is held over the tools that have a Select mode of their own. */
 const marqueeScope = (state: Pick<ViewAtlasState, 'activeTool' | 'drawTool' | 'isPlayerView' | 'tempSelect'>): PressScope =>
-  state.tempSelect ? 'all' : pressScope(state.activeTool, state.drawTool.mode);
+  state.tempSelect && (state.activeTool === 'draw' || state.activeTool === 'wall') ? 'all' : pressScope(state.activeTool, state.drawTool.mode);
 /** A marquee is drawn with the move and select tools, and in the GM's Draw tool's Select mode, which takes what is drawn. */
 const drawsMarquee = (scope: PressScope, state: Pick<ViewAtlasState, 'activeTool' | 'isPlayerView'>): boolean =>
   scope === 'move' || (scope === 'all' && state.activeTool === 'draw' && !state.isPlayerView);
@@ -313,20 +313,24 @@ export class SelectionManager {
       Math.abs(worldPos.y - this.selectionStart.y)
     );
     // A marquee takes tokens alone in the move and select tools: drawings and texts are selected
-    // by a press, and the bar under them is theirs. In the Draw tool's Select mode it takes the
-    // drawings and texts its box reaches as well, where they are what the mode works on.
-    const selectedIds = this.tokensIn(lasso ? this.lassoPoints : null, box);
+    // by a press, and the bar under them is theirs. In the Draw tool's Select mode — and while the
+    // key that selects is held over it — it takes the drawings and texts its box reaches instead,
+    // where they are what the mode works on, and no token.
     const state = this.store.getState();
     if (scope === 'all' && state.activeTool === 'draw' && !state.isPlayerView) {
-      const ids = new Set(selectedIds);
+      const ids: string[] = [];
       for (const annotation of annotationList(levelObjects(state))) {
         const bounds = annotationBounds(annotation);
         if (Math.max(bounds.minX, box.x) <= Math.min(bounds.maxX, box.x + box.width)
-          && Math.max(bounds.minY, box.y) <= Math.min(bounds.maxY, box.y + box.height)) ids.add(annotation.id);
+          && Math.max(bounds.minY, box.y) <= Math.min(bounds.maxY, box.y + box.height)) ids.push(annotation.id);
       }
-      selectedIds.length = 0;
-      selectedIds.push(...ids);
+      this.marqueeGraphics?.clear();
+      this.selectionStart = null;
+      this.lassoPoints = [];
+      this.store.getState().setSelection(ids);
+      return;
     }
+    const selectedIds = this.tokensIn(lasso ? this.lassoPoints : null, box);
 
     if (this.marqueeGraphics && !this.marqueeGraphics.destroyed) {
       this.marqueeGraphics.clear();

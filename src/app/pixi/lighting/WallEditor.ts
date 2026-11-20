@@ -92,6 +92,8 @@ export class WallEditor {
       return true;
     }
     const settings = this.tool.getSettings();
+    // While the key that selects is held, the walls take the press as the Select mode's own, whatever the sub-mode.
+    const selecting = this.store.getState().tempSelect;
     // A chain under way takes every press, also on a wall or its end: that is where it joins them.
     if (this.drawingChain && !ctrl) {
       this.placeCorner(point, shift, alt);
@@ -120,7 +122,7 @@ export class WallEditor {
       this.store.getState().addLight({ x: point.x, y: point.y, emission });
       return true;
     }
-    if (settings.mode === 'point-to-point' || settings.subMode === 'select') {
+    if (settings.mode === 'point-to-point' || settings.subMode === 'select' || selecting) {
       // A press away from walls may become a marquee: dragged, it takes the walls it touches;
       // clicked in place, it starts a chain in the walls mode, and in the Select mode it is nothing yet.
       this.marquee = { pressAt: point, addTo: ctrl, shift, free: alt, box: null };
@@ -279,8 +281,8 @@ export class WallEditor {
         this.walls.clearSelection();
         return;
       }
-      // The Select mode places nothing: a click of its own on the floor has let go of a selection above.
-      if (!this.drawsChains) return;
+      // The Select mode places nothing, and neither does the key that selects: a click of its own on the floor has let go of a selection above.
+      if (!this.drawsChains || this.store.getState().tempSelect) return;
       const at = this.cornerAt(marquee.pressAt, marquee.free);
       this.tool.addVertex(at.x, at.y, marquee.shift);
       return;
