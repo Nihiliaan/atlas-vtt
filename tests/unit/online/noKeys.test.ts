@@ -39,7 +39,8 @@ describe('online play\'s source', () => {
     });
   }
 
-  const naming = (pattern: RegExp): string[] => files.filter((file) => pattern.test(readFileSync(file, 'utf8'))).map((file) => path.relative(ROOT, file)).sort();
+  // Paths are named POSIX-style whatever the OS's separator is: the expectations below read the same on every checkout.
+  const naming = (pattern: RegExp): string[] => files.filter((file) => pattern.test(readFileSync(file, 'utf8'))).map((file) => path.relative(ROOT, file).split(path.sep).join('/')).sort();
 
   it('reads the account token in one place, and sends it from three', () => {
     // The secrets themselves are read by the token store and the salt store alone, and the token store by the account control alone.

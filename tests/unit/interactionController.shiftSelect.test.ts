@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InteractionController } from '../../src/app/pixi/token-renderer/InteractionController';
+
+/** Every controller a test made; the drag's frame must die with it, or jsdom fires it after the test. */
+const controllers: InteractionController[] = [];
+afterEach(() => {
+  for (const controller of controllers.splice(0)) controller.destroyAll();
+});
 
 function makeController(selectedIds: string[]): { controller: InteractionController; setSelection: ReturnType<typeof vi.fn>; setTokenPositions: ReturnType<typeof vi.fn>; viewport: any } {
   const setSelection = vi.fn();
@@ -27,7 +33,13 @@ function makeController(selectedIds: string[]): { controller: InteractionControl
   } as any;
   const controller = new InteractionController(viewport, store, {} as any, {} as any, {} as any, false);
   controller.setTokenSpriteProvider(() => null);
+  controllers.push(controller);
   return { controller, setSelection, setTokenPositions, viewport };
+}
+
+/** The sprite double answers what the controller reads of a token sprite: its `tokenSprite` child. */
+function spriteDouble(x: number, y: number): { position: { x: number; y: number; set: ReturnType<typeof vi.fn> }; getChildByLabel: () => null } {
+  return { position: { x, y, set: vi.fn() }, getChildByLabel: () => null };
 }
 
 const shiftClick = { button: 0, shiftKey: true, global: { x: 0, y: 0 }, stopPropagation: vi.fn() } as any;
@@ -61,7 +73,7 @@ describe('InteractionController shift-click selection', () => {
 
   it('a drag of a token outside the selection leaves the selection as it was', () => {
     const { controller, setSelection, viewport } = makeController(['a']);
-    controller.setTokenSpriteProvider(() => ({ position: { x: 35, y: 35, set: vi.fn() } }) as any);
+    controller.setTokenSpriteProvider(() => spriteDouble(35, 35) as any);
     (viewport.toWorld as ReturnType<typeof vi.fn>).mockImplementation((point: { x: number; y: number }) => point);
     controller.handleViewportTokenPointerDown('b', { ...plainClick, global: { x: 35, y: 35 } });
     const onMove = viewport.on.mock.calls.find(([name]: [string]) => name === 'pointermove')[1];
@@ -75,9 +87,9 @@ describe('InteractionController shift-click selection', () => {
 describe('InteractionController drag ruler', () => {
   it('measures the grabbed token of a group drag and stops on release', () => {
     const { controller, viewport } = makeController(['a', 'b']);
-    const sprites: Record<string, { position: { x: number; y: number; set: ReturnType<typeof vi.fn> } }> = {
-      a: { position: { x: 35, y: 35, set: vi.fn() } },
-      b: { position: { x: 105, y: 35, set: vi.fn() } },
+    const sprites: Record<string, ReturnType<typeof spriteDouble>> = {
+      a: spriteDouble(35, 35),
+      b: spriteDouble(105, 35),
     };
     controller.setTokenSpriteProvider(id => (sprites[id] ?? null) as any);
     const ruler = { begin: vi.fn(), update: vi.fn(), end: vi.fn() };
@@ -100,7 +112,7 @@ describe('InteractionController drag ruler', () => {
 describe('InteractionController drag positions', () => {
   it('moves the stored token with every pointer move, so sight and its footprint never trail the sprite', () => {
     const { controller, setTokenPositions, viewport } = makeController(['a']);
-    const sprite = { position: { x: 35, y: 35, set: vi.fn() } };
+    const sprite = spriteDouble(35, 35);
     controller.setTokenSpriteProvider(() => sprite as any);
     (viewport.toWorld as ReturnType<typeof vi.fn>).mockImplementation((point: { x: number; y: number }) => point);
 

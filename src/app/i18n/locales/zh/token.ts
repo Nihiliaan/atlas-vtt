@@ -10,6 +10,8 @@ export const token: Translation = {
   'token.kill': '击倒',
   'token.show': '显示',
   'token.hide': '隐藏',
+  'token.soloView': '以此 token 视角观察',
+  'token.soloViewExit': '退出该视角',
   'token.saveEncounter': '存为遭遇',
   'token.addInitiative': '加入先攻',
   'token.linkFailed': '无法关联属性块',

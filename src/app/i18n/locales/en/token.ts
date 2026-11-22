@@ -10,6 +10,8 @@ export const token = {
   'token.kill': 'Kill',
   'token.show': 'Show',
   'token.hide': 'Hide',
+  'token.soloView': 'Observe from this token',
+  'token.soloViewExit': 'Stop observing from it',
   'token.saveEncounter': 'Save as Encounter',
   'token.addInitiative': 'Add to Initiative',
   'token.makePlayerCharacter': 'Make player character',

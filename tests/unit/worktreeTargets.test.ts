@@ -72,13 +72,15 @@ describe('worktree target resolution', () => {
         '',
       ].join('\n');
 
-    const fakeExists = (candidate: string) => candidate === path.join('/repo/main', 'test-vault/.obsidian');
+    // Candidates and expectations go through the same `path` semantics the code under test uses,
+    // so `/repo/main` reads as the platform resolves it, not as a POSIX-only literal.
+    const fakeExists = (candidate: string) => candidate === path.resolve('/repo/main', 'test-vault/.obsidian');
 
     const targets = getPluginTargetDirs(root, fakeExec, fakeExists);
     expect(targets).toEqual([
       {
         label: 'test-vault',
-        dirPath: path.join('/repo/main', 'test-vault/.obsidian/plugins/atlas-vtt'),
+        dirPath: path.resolve('/repo/main', 'test-vault/.obsidian/plugins/atlas-vtt'),
       },
     ]);
   });
@@ -93,18 +95,18 @@ describe('worktree target resolution', () => {
         '',
       ].join('\n');
     const fakeExists = (candidate: string) =>
-      candidate === '/Users/tester/Github/.obsidian' ||
-      candidate === '/Users/tester/Github/atlas-vtt/test-vault/.obsidian';
+      candidate === path.resolve('/Users/tester/Github', '.obsidian') ||
+      candidate === path.resolve('/Users/tester/Github/atlas-vtt', 'test-vault/.obsidian');
 
     const targets = getPluginTargetDirs(root, fakeExec, fakeExists);
     expect(targets).toEqual([
       {
         label: 'workspace-vault',
-        dirPath: path.join('/Users/tester/Github', '.obsidian/plugins/atlas-vtt'),
+        dirPath: path.resolve('/Users/tester/Github', '.obsidian/plugins/atlas-vtt'),
       },
       {
         label: 'test-vault',
-        dirPath: path.join('/Users/tester/Github/atlas-vtt', 'test-vault/.obsidian/plugins/atlas-vtt'),
+        dirPath: path.resolve('/Users/tester/Github/atlas-vtt', 'test-vault/.obsidian/plugins/atlas-vtt'),
       },
     ]);
   });

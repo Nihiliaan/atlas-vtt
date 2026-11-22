@@ -10,6 +10,8 @@ export const token: Translation = {
   'token.kill': 'Убить',
   'token.show': 'Показать',
   'token.hide': 'Скрыть',
+  'token.soloView': 'Смотреть глазами этого токена',
+  'token.soloViewExit': 'Перестать смотреть его глазами',
   'token.saveEncounter': 'Сохранить как стычку',
   'token.addInitiative': 'Добавить в инициативу',
   'token.makePlayerCharacter': 'Сделать персонажем игрока',

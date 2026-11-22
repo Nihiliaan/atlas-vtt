@@ -51,6 +51,8 @@ describe('thumbnail of a scene while the canvas shows the players\' view', () =>
       store,
       playerLayers: () => playerLightingLayers({ enabled: true, modeLayer: lighting.modeLayer, gmOverlays }),
       gmLayers: () => [{ layer: lighting.modeLayer, visible: false }],
+      soloActive: () => false,
+      soloLayers: () => [],
       onChange: () => {
         markers.setSuppressed(session.active);
         rings.setSuppressed(session.active);

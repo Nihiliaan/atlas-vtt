@@ -9,8 +9,11 @@ import type { SceneLighting } from '../../types/lightingTypes';
 import type { ViewState } from '../../types/viewState';
 import { SEES_ALL, type AmbientLight, type AmbientZone, type LightReach, type Sight } from '../../vision/sight';
 import { GM_SIGHT_POLICY } from '../../vision/tokenSightPolicy';
+import { soloSightOf } from '../../vision/soloSight';
 import type { SightRules } from '../../vision/sightRules';
 import type { MapBounds } from '../../vision/visibility';
+import { mapTokens } from '../../tokens/offMap';
+import { levelObjects } from '../../levels/levelObjects';
 import type { HideableLayer } from '../playerSafeFrame';
 import type { UnlitGrid } from '../../grid/gridLightingMark';
 import { requestRender } from '../RenderScheduler';
@@ -71,6 +74,8 @@ export type LightingState = SceneState & ExploredMemoryState & Pick<ViewState, '
   roofsHidden?: boolean;
   /** Off, the canvas shows the players' view (session view); a scene without lighting has no other switch to it. */
   isGMView?: boolean;
+  /** The token whose perspective the GM previews, or null while the canvas shows no such preview. */
+  soloViewTokenId?: string | null;
   /** How large the map draws token rings; the tokens of levels below wear theirs alike. */
   tokenSettings?: Pick<ViewState['tokenSettings'], 'tokenRingSize'>;
 };
@@ -142,6 +147,12 @@ export class LightingRenderer implements SceneLightingView {
   private readonly model = new SceneModelBuilder({ clock: () => this.clock() });
   private readonly spots = new SceneSpots();
   private readonly gmSpots = new SceneSpots(GM_SIGHT_POLICY);
+  /** The token whose perspective the GM previews, when the store asks for one the level shown has. */
+  private soloId: string | null = null;
+  /** What that token alone sees, handed to the engine's solo frame; null while no preview shows. */
+  private solo: Sight | null = null;
+  /** The preview's footprints, of that token alone: the policy reads `soloId`, so one instance serves every preview. */
+  private readonly soloSpots = new SceneSpots({ givesSight: (token) => token.id === this.soloId, alwaysSeen: (token) => token.id === this.soloId });
   private reaches: LightReach[] = [];
   private sight: Sight = SEES_ALL;
   /** The zones of the scene as the rules read them, and the ambient light made of them and the scene's lighting. */
@@ -159,7 +170,7 @@ export class LightingRenderer implements SceneLightingView {
     this.memory.holdSaves();
     this.levelsBelow?.holdSaves();
   };
-  private readonly playerView = new PlayerView((shown) => this.engine.setMode(shown ? 'player' : 'gm'));
+  private readonly playerView = new PlayerView((shown) => this.engine.setMode(shown ? 'player' : this.soloId !== null ? 'solo' : 'gm'));
   /** The levels below seen through the viewed level's openings; none without a host. */
   private readonly levelsBelow: LevelsBelow | null;
   private readonly unsubscribe: () => void;
@@ -222,6 +233,7 @@ export class LightingRenderer implements SceneLightingView {
   }
 
   currentSight(): Sight { return this.sight; }
+  currentSoloSight(): Sight | null { return this.solo; }
   sightIsCurrent(): boolean { return !this.isEnabled() || this.lastScene !== null; }
   lightReaches(): LightReach[] { return this.reaches; }
   /** The scene's lighting as the rules read it: with its zones when it has any, the same object while both stay. */
@@ -402,11 +414,34 @@ export class LightingRenderer implements SceneLightingView {
     const gmSight = model.gmSight ?? model.sight;
     // Both pictures always show the same tokens (`GM_SIGHT_POLICY`), so the same sight gives the same footprints.
     const gmSpots = gmSight === model.sight ? spots : this.gmSpots.update(model, state, this.deps.measurement, this.deps.rules, gmSight);
+    // The GM's preview of one token's perspective: a sight of its own, the players' aggregate untouched.
+    const wasSolo = this.soloId;
+    this.soloId = this.soloIdOf(state);
+    this.solo = this.soloId === null ? null : this.soloOf(state, gmSight);
     this.albedo = this.deps.albedo();
-    this.engine.update({ ...base, albedo: this.albedo, spots: gmSpots, ...(gmSight !== model.sight && { playerSight: model.sight, playerSpots: spots }), ...sceneLook(state.lighting) });
+    const soloScene = this.solo === null || this.solo === gmSight ? {} : { soloSight: this.solo, soloSpots: this.soloSpots.update(model, state, this.deps.measurement, this.deps.rules, this.solo) };
+    this.engine.update({ ...base, albedo: this.albedo, spots: gmSpots, ...(gmSight !== model.sight && { playerSight: model.sight, playerSpots: spots }), ...soloScene, ...sceneLook(state.lighting) });
+    if (wasSolo !== this.soloId && !this.playerView.visible) this.engine.setMode(this.soloId !== null ? 'solo' : 'gm');
     this.levelsBelow?.update(state, bounds, { sight: model.sight, gmSight });
     if (this.levelsBelow?.failed()) this.engine.fail(new Error('The lighting of a level below stopped'));
     requestRender(this.deps.app);
+  }
+
+  /**
+   * The token the store asks the GM to preview, when the canvas may show it: a lit scene in the
+   * GM's view, whose token the level shown still has. Anything else leaves the preview off —
+   * also when the store holds a token that has gone, so a deleted one never blacks the map out.
+   */
+  private soloIdOf(state: LightingState): string | null {
+    const soloId = state.soloViewTokenId ?? null;
+    if (soloId === null || !state.lighting.enabled || !state.isGMView) return null;
+    return mapTokens(levelObjects(state))[soloId] !== undefined ? soloId : null;
+  }
+
+  /** What the previewed token alone sees, of the GM's sight of the level shown. */
+  private soloOf(state: LightingState, gmSight: Sight): Sight | null {
+    const soloId = this.soloId!;
+    return soloSightOf(gmSight, mapTokens(levelObjects(state)), soloId, this.deps.rules?.());
   }
 
   /**

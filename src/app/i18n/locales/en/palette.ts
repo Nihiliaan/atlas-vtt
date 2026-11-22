@@ -4,6 +4,8 @@ export const palette = {
   'palette.enterAlignment': 'Enter Alignment Mode',
   'palette.enterPlayerMode': 'Enter Player Mode',
   'palette.exitPlayerMode': 'Exit Player Mode',
+  'palette.soloView': 'View from the Selected Token',
+  'palette.soloViewExit': 'Stop Viewing from the Token',
   'palette.fogTool': 'Fog Tool',
   'palette.footer.clear': 'to clear',
   'palette.footer.close': 'to close',

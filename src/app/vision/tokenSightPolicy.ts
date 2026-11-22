@@ -27,6 +27,15 @@ function playersSource(token: TokenEntity): boolean {
   return !token.isHidden && visionOn(token);
 }
 
+/**
+ * Whether the GM may preview this token's perspective: any token with its vision switch on,
+ * hidden included — the preview is the GM's own aid, and the GM's sight holds hidden tokens'
+ * regions. UI asks this rather than the switch, as it asks no picture of its own.
+ */
+export function previewable(token: TokenEntity): boolean {
+  return visionOn(token);
+}
+
 /** The players' picture: every vision token that is not hidden sees and is always shown. */
 export const PLAYER_SIGHT_POLICY: SightPolicy = Object.freeze({ givesSight: playersSource, alwaysSeen: playersSource });
 

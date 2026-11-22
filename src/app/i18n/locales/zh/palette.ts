@@ -4,6 +4,8 @@ export const palette: Translation = {
   'palette.enterAlignment': '进入对齐模式',
   'palette.enterPlayerMode': '进入玩家模式',
   'palette.exitPlayerMode': '退出玩家模式',
+  'palette.soloView': '以选中的 token 视角观察',
+  'palette.soloViewExit': '退出 token 视角',
   'palette.fogTool': '迷雾工具',
   'palette.footer.clear': '清除',
   'palette.footer.close': '关闭',

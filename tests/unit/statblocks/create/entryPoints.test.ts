@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TFile, TFolder, type App, type Command, type Menu, type Plugin } from 'obsidian';
 import type { ContextMenuEntry } from '../../../../src/app/react/components/context-menu/AtlasContextMenu';

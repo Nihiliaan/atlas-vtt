@@ -464,9 +464,6 @@ export class InteractionController implements ITokenInteractionController {
   }
 
   private onPointerUp = (e: FederatedPointerEvent): void => {
-    // Only the primary button's release ends the press or drag: a right-click mid-drag adds a
-    // waypoint (`DragRuler.addWaypoint`), and its release must not drop the tokens the same breath.
-    if (!isPrimaryPress(e)) return;
     this.endDrag(this.viewport.toWorld(e.global), { x: e.clientX, y: e.clientY, doc: this.viewport.options?.events?.domElement?.ownerDocument });
   };
 
@@ -642,6 +639,16 @@ export class InteractionController implements ITokenInteractionController {
     if (!this.isPlayerView) {
       const lightPresets = mapLightPresets(this.obsApp, this.store.getState());
       entries.push(...tokenLightingEntries(this.store, token.id, this.contextMenuTargets(token.id), lightPresets));
+      // The GM previews one token's perspective at a time, and only of a token that sees
+      const soloing = this.store.getState().soloViewTokenId;
+      if (token.vision?.enabled) {
+        entries.push({
+          type: 'item',
+          label: soloing === token.id ? t('token.soloViewExit') : t('token.soloView'),
+          icon: soloing === token.id ? 'eye-off' : 'scan-eye',
+          onClick: () => this.store.getState().setSoloViewTokenId(soloing === token.id ? null : token.id),
+        });
+      }
     }
 
 

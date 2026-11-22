@@ -146,6 +146,9 @@ export interface ViewState extends ViewUIState {
   // GM view toggle (semi-transparent fog vs fully opaque)
   isGMView: boolean;
 
+  // The token whose perspective the GM's canvas previews, or null while it shows its own view
+  soloViewTokenId: string | null;
+
   // DM screen state
   dmNotePath: string | null;
 

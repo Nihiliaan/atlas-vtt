@@ -16,6 +16,8 @@ import { mapSenseRulesSource } from '../../services/mapSenseRules';
 import { rulesLookup } from '../../services/mapRules';
 import type { ViewAtlasState, ViewAtlasStore } from '../../storeFactory';
 import { perceptionOptions } from '../../vision/perception';
+import { previewable } from '../../vision/tokenSightPolicy';
+import { soloPolicyFor } from '../../vision/soloSight';
 import type { SightRules } from '../../vision/sightRules';
 import type { MapBounds } from '../../vision/visibility';
 import type { Point } from '../../types/visionTypes';
@@ -96,6 +98,8 @@ export class LightingController {
   private readonly session: SessionLighting;
   private readonly cleanups: Array<() => void> = [];
   private tokens: TokenRenderer | null = null;
+  /** The preview the held `tokenPeek` key entered, so letting go of it leaves only its own. */
+  private heldSoloId: string | null = null;
   /** What the players perceive of each token, kept between frames while sight and light stay. */
   private readonly perceptions = new PerceptionMemo();
   /** The sight rules of the map's collection; sight is worked out anew when they differ. */
@@ -161,6 +165,8 @@ export class LightingController {
       store,
       playerLayers: () => this.playerLayers(),
       gmLayers: () => this.gmLayers(),
+      soloActive: () => this.soloActive(),
+      soloLayers: () => this.soloLayers(),
       onChange: () => this.afterLayerSync(),
     });
     // Subscribed after the overlays' own subscriptions, so the players' view is set last.
@@ -178,7 +184,11 @@ export class LightingController {
   /** Routes the pointer from the token renderer's dispatch: lights and door badges with any tool, walls with the lighting tool. */
   wire(tokens: TokenRenderer): void {
     this.tokens = tokens;
-    tokens.setPlayerSightProvider(() => (this.session.active ? this.playerSight() : undefined), () => this.session.active, () => this.renderer.sightIsCurrent());
+    tokens.setPlayerSightProvider(
+      () => (this.session.active ? this.playerSight() : this.soloActive() ? this.soloPerception() : undefined),
+      () => this.session.active || this.soloActive(),
+      () => this.renderer.sightIsCurrent(),
+    );
     tokens.setGlideWay((from, to) => glideWayIsClear(this.deps.store.getState(), this.deps.bounds(), from, to));
     tokens.setArtFloors(() => this.renderer.artFloors?.());
     wireLightingPointer(tokens, {
@@ -218,6 +228,32 @@ export class LightingController {
     return playerTokenSight(this.renderer, mapTokens(levelObjects(state)), perceptionOptions(this.sightRules(), heldForSight(state)), this.perceptions);
   }
 
+  /** Whether the canvas shows the GM's preview of one token's perspective: a lit scene whose view has a sight of its own. */
+  soloActive(): boolean {
+    return this.renderer.currentSoloSight() !== null;
+  }
+
+  /** How the previewed token perceives, checked against its own sight: the picture's policy is the previewed token's alone, so teammates show only where it perceives them, never through a wall. None where no preview shows. */
+  soloPerception(): TokenPerception | undefined {
+    const sight = this.renderer.currentSoloSight();
+    if (sight === null) return undefined;
+    const state = this.deps.store.getState();
+    const view = { isEnabled: () => true, currentSight: () => sight, ambientLight: () => this.renderer.ambientLight(), lightReaches: () => this.renderer.lightReaches() };
+    const policy = state.soloViewTokenId === null ? undefined : soloPolicyFor(state.soloViewTokenId);
+    return playerTokenSight(view, mapTokens(levelObjects(state)), perceptionOptions(this.sightRules(), heldForSight(state), policy), this.perceptions);
+  }
+
+  /** What the solo preview changes about the canvas: the GM's editing overlays out, the one token's sight picture in. The engine's solo frame needs no mode layer flipped. */
+  private soloLayers(): LayerVisibility[] {
+    const outlines = this.tokens?.getSensedOutlineLayer();
+    return [
+      { layer: this.renderer.modeLayer, visible: false },
+      ...(this.deps.roofs ? [{ layer: this.deps.roofs.modeLayer, visible: true }] : []),
+      ...(outlines ? [{ layer: outlines, visible: true }] : []),
+      ...Object.values<HideableLayer>(this.gmOverlays()).map((layer) => ({ layer, visible: false })),
+    ];
+  }
+
   /** The senses and conditions of the map's collection, and how each token perceives. */
   private sightRules(): SightRules {
     return this.rules.current();
@@ -228,9 +264,13 @@ export class LightingController {
     return this.deps.app.canvas.ownerDocument?.defaultView ?? window;
   }
 
-  /** Escape cancels a light or ring being dragged and closes the light popover; else it is the tool's zone or memory mode's, or the wall editor's. */
+  /** Escape leaves the solo preview first; else it cancels a light or ring being dragged and closes the light popover; else it is the tool's zone or memory mode's, or the wall editor's. */
   handleEscape(): boolean {
     const state = this.deps.store.getState();
+    if (state.soloViewTokenId !== null) {
+      state.setSoloViewTokenId(null);
+      return true;
+    }
     const dragging = this.lights.dragging;
     if (!dragging && !state.lightPopover) return this.modes.handleEscape() || this.editor.handleEscape();
     this.lights.cancel();
@@ -277,9 +317,10 @@ export class LightingController {
 
   private afterLayerSync(): void {
     const players = this.session.active;
-    this.lightMarkers.setSuppressed(players);
-    this.rangeRings.setSuppressed(players);
-    this.sightAids.setSuppressed(players);
+    const solo = this.soloActive();
+    this.lightMarkers.setSuppressed(players || solo);
+    this.rangeRings.setSuppressed(players || solo);
+    this.sightAids.setSuppressed(players || solo);
     if (players) this.lights.cancel();
     this.editor.afterVisibilityChange();
     this.modes.afterVisibilityChange();
@@ -287,11 +328,11 @@ export class LightingController {
     requestRender(this.deps.app);
   }
 
-  /** In the players' view, tokens show and hide as the sight they are checked against changes; in the GM's, the sight aids follow. The players' door badges follow in both. */
+  /** In the players' view or a solo preview, tokens show and hide as the sight they are checked against changes; in the GM's, the sight aids follow. The players' door badges follow in both. */
   private onSightChange(): void {
     if (!this.constructed) return;
     this.doors.refreshPlayers();
-    if (this.tokens && this.session.active) this.tokens.refreshPlayerSight();
+    if (this.tokens && (this.session.active || this.soloActive())) this.tokens.refreshPlayerSight();
     else this.sightAids.schedule();
   }
 
@@ -306,9 +347,32 @@ export class LightingController {
         if (held) store.getState().closeLightPopover();
         this.session.setPeeking(held);
       },
+      tokenPeek: (held) => {
+        const state = store.getState();
+        if (held) {
+          const solo = this.holdableSoloToken();
+          if (solo !== null) {
+            this.heldSoloId = solo;
+            state.setSoloViewTokenId(solo);
+          }
+        } else if (this.heldSoloId !== null) {
+          // The key let go: it leaves only the preview it entered, not one the menu toggled on.
+          if (state.soloViewTokenId === this.heldSoloId) state.setSoloViewTokenId(null);
+          this.heldSoloId = null;
+        }
+      },
       stopEditing: () => this.stopEditing(),
       beforeMapUnload: () => this.beforeMapUnload(),
     }));
+  }
+
+  /** The one token a hold can preview: the single selection that has its vision on. */
+  private holdableSoloToken(): string | null {
+    const state = this.deps.store.getState();
+    const [id] = state.selectedIds;
+    if (id === undefined || state.selectedIds.length !== 1) return null;
+    const token = mapTokens(levelObjects(state))[id];
+    return token !== undefined && previewable(token) ? id : null;
   }
 
   private stopEditing(): void {
