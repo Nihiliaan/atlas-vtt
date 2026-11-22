@@ -13,6 +13,7 @@ import type { InkTrace, MeasureInk } from './measureInk';
 export function drawMeasurePath(ink: MeasureInk, color: number, points: readonly Point[]): void {
   const screen = points.map((point) => ink.screen(point));
   const [first, ...rest] = screen;
+  console.info('[e2e-ink] drawMeasurePath: points', points.length, 'first', JSON.stringify(first ?? null), 'rest', rest.length);
   if (!first || rest.length === 0) return;
   ink.stroke((g) => {
     g.moveTo(first.x, first.y);

@@ -15,6 +15,8 @@ export interface TrackedMapView {
   readonly renderer: {
     getMapImage(): { worldRect: { width: number; height: number } | null | undefined } | null;
     getViewportInstance?(): CameraViewport | null;
+    /** The PIXI application, for whoever draws beside the map and must ask for the render (`measures`). */
+    getAppInstance?(): object;
   } | null;
   readonly isClosed: boolean;
   register(callback: () => void): void;

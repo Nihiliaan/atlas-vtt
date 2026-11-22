@@ -14,8 +14,8 @@ describe('MeasureSeries — a view\'s own measurements, one tool call at a time'
     const series = new MeasureSeries();
     series.derive({ shape: 'ruler', points: [at(5, 6), at(15, 6)] }, [], (ev) => told.push(ev));
     expect(told).toEqual([
-      { k: 'measure-start', series: 1, shape: 'ruler', x: 5, y: 6 },
-      { k: 'measure-move', series: 1, x: 15, y: 6 },
+      { tool: 'measure', action: 'start', series: 1, shape: 'ruler', x: 5, y: 6 },
+      { tool: 'measure', action: 'move', series: 1, x: 15, y: 6 },
     ]);
   });
 
@@ -25,8 +25,8 @@ describe('MeasureSeries — a view\'s own measurements, one tool call at a time'
     series.derive({ shape: 'ruler', points: [at(0, 0), at(9, 0)] }, [], () => undefined);
     series.derive({ shape: 'ruler', points: [at(0, 0), at(9, 0), at(9, 7)] }, [], (ev) => told.push(ev));
     expect(told).toEqual([
-      { k: 'measure-waypoint', series: 1, x: 9, y: 0 },
-      { k: 'measure-move', series: 1, x: 9, y: 7 },
+      { tool: 'measure', action: 'waypoint', series: 1, x: 9, y: 0 },
+      { tool: 'measure', action: 'move', series: 1, x: 9, y: 7 },
     ]);
   });
 
@@ -35,7 +35,7 @@ describe('MeasureSeries — a view\'s own measurements, one tool call at a time'
     const series = new MeasureSeries();
     series.derive({ shape: 'ruler', points: [at(0, 0), at(9, 0)] }, [], () => undefined);
     series.derive(null, [], (ev) => told.push(ev));
-    expect(told).toEqual([{ k: 'measure-end', series: 1, x: 9, y: 0 }]);
+    expect(told).toEqual([{ tool: 'measure', action: 'end', series: 1, x: 9, y: 0 }]);
   });
 
   it('a kept measurement is told whole once, and its removal by its series', () => {
@@ -45,9 +45,9 @@ describe('MeasureSeries — a view\'s own measurements, one tool call at a time'
     series.derive(null, [kept('m1', { shape: 'circle', points: [at(0, 0), at(9, 9)], walls: false, color: '#00ff00', follows: 'a1b2c3d4e5f6a7b8c9d0e1f2', aura: 12 })], (ev) => told.push(ev));
     series.derive(null, [], (ev) => told.push(ev));
     expect(told).toEqual([
-      { k: 'measure-end', series: 1, x: 9, y: 9 },
-      { k: 'measure-keep', series: 1, measure: { shape: 'circle', pts: [0, 0, 9, 9], free: true, color: '#00ff00', aura: { token: 'a1b2c3d4e5f6a7b8c9d0e1f2', reach: 12 } } },
-      { k: 'measure-remove', series: 1 },
+      { tool: 'measure', action: 'end', series: 1, x: 9, y: 9 },
+      { tool: 'measure', action: 'keep', series: 1, measure: { shape: 'circle', pts: [0, 0, 9, 9], free: true, color: '#00ff00', aura: { token: 'a1b2c3d4e5f6a7b8c9d0e1f2', reach: 12 } } },
+      { tool: 'measure', action: 'remove', series: 1 },
     ]);
   });
 
@@ -57,7 +57,7 @@ describe('MeasureSeries — a view\'s own measurements, one tool call at a time'
     series.derive({ shape: 'ruler', points: [at(0, 0), at(1, 0)] }, [], () => undefined);
     series.derive(null, [], () => undefined);
     series.derive({ shape: 'circle', points: [at(2, 2), at(3, 3)] }, [], (ev) => told.push(ev));
-    expect(told[0]).toMatchObject({ k: 'measure-start', series: 2, shape: 'circle' });
+    expect(told[0]).toMatchObject({ tool: 'measure', action: 'start', series: 2, shape: 'circle' });
   });
 });
 
@@ -70,9 +70,9 @@ describe('DragSeries — a view\'s own drag ruler, one tool call at a time', () 
     series.derive(drag([at(0, 0), at(5, 5)]), (ev) => told.push(ev));
     series.derive(drag([at(0, 0), at(7, 5)]), (ev) => told.push(ev));
     expect(told).toEqual([
-      { k: 'drag-start', series: 1, token: 'token-1', cells: 2, snaps: true, x: 0, y: 0 },
-      { k: 'drag-move', series: 1, x: 5, y: 5 },
-      { k: 'drag-move', series: 1, x: 7, y: 5 },
+      { tool: 'drag', action: 'start', series: 1, token: 'token-1', cells: 2, snaps: true, x: 0, y: 0 },
+      { tool: 'drag', action: 'move', series: 1, x: 5, y: 5 },
+      { tool: 'drag', action: 'move', series: 1, x: 7, y: 5 },
     ]);
   });
 
@@ -83,9 +83,9 @@ describe('DragSeries — a view\'s own drag ruler, one tool call at a time', () 
     series.derive(drag([at(0, 0), at(5, 5), at(9, 9)]), (ev) => told.push(ev));
     series.derive(null, (ev) => told.push(ev));
     expect(told).toEqual([
-      { k: 'drag-waypoint', series: 1, x: 5, y: 5 },
-      { k: 'drag-move', series: 1, x: 9, y: 9 },
-      { k: 'drag-end', series: 1, x: 9, y: 9 },
+      { tool: 'drag', action: 'waypoint', series: 1, x: 5, y: 5 },
+      { tool: 'drag', action: 'move', series: 1, x: 9, y: 9 },
+      { tool: 'drag', action: 'end', series: 1, x: 9, y: 9 },
     ]);
   });
 
@@ -95,9 +95,9 @@ describe('DragSeries — a view\'s own drag ruler, one tool call at a time', () 
     series.derive(drag([at(0, 0), at(5, 5)]), () => undefined);
     series.derive(drag([at(2, 2), at(6, 6)], 'token-2'), (ev) => told.push(ev));
     expect(told).toEqual([
-      { k: 'drag-end', series: 1, x: 5, y: 5 },
-      { k: 'drag-start', series: 2, token: 'token-2', cells: 2, snaps: true, x: 2, y: 2 },
-      { k: 'drag-move', series: 2, x: 6, y: 6 },
+      { tool: 'drag', action: 'end', series: 1, x: 5, y: 5 },
+      { tool: 'drag', action: 'start', series: 2, token: 'token-2', cells: 2, snaps: true, x: 2, y: 2 },
+      { tool: 'drag', action: 'move', series: 2, x: 6, y: 6 },
     ]);
   });
 });
@@ -114,8 +114,8 @@ describe('DrawSeries — a view\'s own drawing under way, one tool call at a tim
     series.derive(stroke(1, [at(0, 0)]), (ev) => told.push(ev));
     series.derive(stroke(1, [at(0, 0), at(1, 1), at(2, 2)]), (ev) => told.push(ev));
     expect(told).toEqual([
-      { k: 'draw-start', series: 1, type: 'pen', look: { color: '#123456', width: 2 }, x: 0, y: 0 },
-      { k: 'draw-move', series: 1, x: 2, y: 2 },
+      { tool: 'draw', action: 'start', series: 1, drawType: 'pen', look: { color: '#123456', width: 2 }, x: 0, y: 0 },
+      { tool: 'draw', action: 'move', series: 1, x: 2, y: 2 },
     ]);
   });
 
@@ -124,7 +124,7 @@ describe('DrawSeries — a view\'s own drawing under way, one tool call at a tim
     const series = new DrawSeries();
     series.derive(stroke(1, [at(0, 0), at(1, 1)]), () => undefined);
     series.derive({ serial: 1, drawings: [{ type: 'pen', points: [at(0, 0), at(1, 1)], color: '#123456', width: 2, opacity: 1 }] as never, made: true }, (ev) => told.push(ev));
-    expect(told).toEqual([{ k: 'draw-end', series: 1, x: 1, y: 1 }]);
+    expect(told).toEqual([{ tool: 'draw', action: 'end', series: 1, x: 1, y: 1 }]);
   });
 
   it('a cell fill is a list of areas, not one gesture: nothing is told of it', () => {

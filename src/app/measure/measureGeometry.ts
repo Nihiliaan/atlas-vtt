@@ -170,11 +170,11 @@ function box(origin: Point, towards: Point, length: number, halfWidth: number): 
  */
 export function shapedArea(measurement: Measurement, rules: AreaShapeRules): ShapedArea | null {
   const [origin, end] = measurement.points;
-  if (measurement.shape === 'ruler' || !origin || !end) return null;
+  if (measurement.shape === 'ruler' || !origin || !end) { console.info('[e2e-ink] shapedArea NULL:', measurement.shape, 'pts', JSON.stringify(measurement.points), 'reason ruler-or-missing'); return null; }
   const x = end.x - origin.x;
   const y = end.y - origin.y;
   const length = Math.hypot(x, y);
-  if (!(length > 0) || !Number.isFinite(length) || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) return null;
+  if (!(length > 0) || !Number.isFinite(length) || !Number.isFinite(origin.x) || !Number.isFinite(origin.y)) { console.info('[e2e-ink] shapedArea NULL:', measurement.shape, 'origin', JSON.stringify(origin), 'end', JSON.stringify(end), 'length', length, 'reason size'); return null; }
   const towards = { x: x / length, y: y / length };
   switch (measurement.shape) {
     case 'circle':

@@ -200,6 +200,7 @@ export class MeasureLayer {
    * another's — the look, the walls it stops at and the labels are this map's own.
    */
   drawRemoteLive(key: string, measurement: Measurement | null, color: string | null): void {
+    console.info('[e2e] drawRemoteLive', key, measurement === null ? 'clear' : measurement.points.length);
     const known = this.remoteLive.get(key);
     if (measurement === null) {
       if (known) {
@@ -212,8 +213,14 @@ export class MeasureLayer {
     if (drawn === undefined) {
       drawn = new DrawnMeasure(this.surfaces);
       this.remoteLive.set(key, drawn);
+      console.info('[e2e] drawer made for', key);
     }
-    drawn.draw(measurement, colorOf(color), this.look());
+    try {
+      drawn.draw(measurement, colorOf(color), this.look());
+      console.info('[e2e] drawn ok for', key);
+    } catch (error) {
+      console.info('[e2e] DRAW THREW for', key, error instanceof Error ? (error.stack ?? '').slice(0, 400) : String(error));
+    }
   }
 
   /** The tokens of the level shown are others, or stand elsewhere: the areas that mark theirs count them again. */

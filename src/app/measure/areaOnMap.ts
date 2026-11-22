@@ -130,6 +130,7 @@ export class AreaOnMapMemo {
     const last = this.last;
     if (last && last.stops === stopsAtWalls && sameAreaMap(last.map, map) && sameArea(last, measurement, sweptFrom)) return last.value;
     const value = areaOnMap(measurement, map, stopsAtWalls);
+    console.info('[e2e-ink] memo.get:', measurement.shape, 'pts', JSON.stringify(measurement.points), '->', value === null ? 'NULL' : `rings ${value.area.rings.length}`, '| mapWalls', map.walls.length, '| stops', stopsAtWalls);
     this.last = { measurement, map, stops: stopsAtWalls, sweptFrom, value };
     return value;
   }

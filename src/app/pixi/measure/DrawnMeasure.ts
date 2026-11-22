@@ -171,7 +171,9 @@ export class DrawnMeasure {
     const { zoom, grid, settings } = look;
     const tint = color ?? look.accent;
     const ruler = measurement.shape === 'ruler';
+    console.info('[e2e-ink] redraw:', measurement.shape, 'pts', JSON.stringify(measurement.points), 'mapWalls', look.map.walls.length, 'mapCells', String(look.map.cells), 'mapGridSize', Math.round(look.map.grid.size * 100) / 100);
     const onMap = this.onMap(look);
+    console.info('[e2e-ink] onMap:', onMap === null ? 'NULL' : `rings ${onMap.area.rings.length}, cells ${onMap.cells ? onMap.cells.length : 'null'}`);
     const tokens = onMap && this.marked ? this.tokensIn(onMap, look) : NO_TOKENS;
     const rise = rulerRise(measurement, settings, look.heightAt);
     const text = this.text(drawn, look, tokens.length, rise);
@@ -186,8 +188,11 @@ export class DrawnMeasure {
     const { shapes, outlines } = this.surfaces;
     this.ink.onto(ruler || !outlines ? shapes : outlines);
     this.ink.begin(zoom);
+    console.info('[e2e-ink] redraw: ruler', ruler, 'shape', measurement.shape, 'points', measurement.points.length, 'zoom', Math.round(zoom * 100) / 100, 'hasOutlines', !!outlines);
     if (ruler) {
       drawMeasurement(this.ink, tint, measurement, settings.coneAngle);
+      const cnt = (g: { context?: { instructions?: unknown[] } }) => { const inst = g.context?.instructions; return Array.isArray(inst) ? inst.length : 'none'; };
+      console.info('[e2e-ink] after drawMeasurement: dark', cnt((this.ink as unknown as { dark: { context?: { instructions?: unknown[] } } }).dark), 'accent', cnt((this.ink as unknown as { accent: { context?: { instructions?: unknown[] } } }).accent));
     } else if (outlines) {
       if (onMap) drawMeasureOutline(this.ink, tint, onMap.area.rings);
       const origin = measurement.points[0];

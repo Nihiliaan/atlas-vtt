@@ -76,6 +76,7 @@ export class AreaBody {
   /** Draws `onMap` in `color` on `grid`, with `effect` in its wash's place; nothing for a measurement that is no area. */
   draw(onMap: AreaOnMap | null, color: number, grid: GridGeometry, effect: BodyEffect | null = null): void {
     if (!onMap) {
+      console.info('[e2e-ink] body.draw: onMap NULL -> clear');
       this.clear();
       return;
     }
@@ -86,6 +87,7 @@ export class AreaBody {
     const g = this.paint;
     g.clear();
     const rings = onMap.area.rings.filter((ring) => ring.length > 2).map(flat);
+    console.info('[e2e-ink] body.draw: rings', rings.length, 'of', onMap.area.rings.length, 'color #' + color.toString(16).padStart(6, '0'));
     this.showEffect(rings.length > 0 ? look : null, onMap, color, grid.size);
     if (rings.length === 0) return;
     if (!look) {

@@ -172,6 +172,7 @@ describe('MainToolbar and the Draw tool', () => {
     settings = undefined;
     viewType = 'atlas-vtt';
     storeState.isPlayerView = false;
+    storeState.remoteView = null;
     storeState.activeTool = 'move';
     setActiveTool.mockReset();
     setSelectionMode.mockReset();
@@ -260,12 +261,14 @@ describe('MainToolbar and the Draw tool', () => {
     expect(shownControls(container)).toEqual(['move', 'measure', 'dice']);
   });
 
-  it('shows the players\' tools in a remote view, not one of the GM\'s', () => {
-    // A remote view's store says player from birth (`RemoteMapView` opens it that way).
+  it('shows the players\' tools in a remote view, with the draw tool, not one of the GM\'s', () => {
+    // A remote view's store says player from birth (`RemoteMapView` opens it that way); its
+    // player may draw — their strokes are told as tool calls, the GM makes the drawing a fact.
     viewType = 'atlas-vtt-remote';
     storeState.isPlayerView = true;
+    storeState.remoteView = { viewId: 'remote-1' };
     const { container } = render(<MainToolbar viewId="view-1" />);
-    expect(shownControls(container)).toEqual(['move', 'measure', 'dice']);
+    expect(shownControls(container)).toEqual(['move', 'draw', 'measure', 'dice']);
   });
 
   it('the GM\'s shortcuts do nothing in a remote view; the players\' ones work', () => {

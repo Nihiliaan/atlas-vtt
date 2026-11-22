@@ -162,13 +162,14 @@ export const MainToolbar = forwardRef<HTMLDivElement, MainToolbarProps>(({ viewI
     palette: { open: isCommandPaletteOpen, setOpen: setCommandPaletteOpen },
   }
 
+  // A remote view is a players' one: the extension items that name it show there, and its player
+  // may draw — their strokes are told as tool calls, and the GM's view makes the drawing a fact.
+  const isRemoteView = view?.getViewType?.() === REMOTE_VIEW_TYPE
   // The player view's bar ignores the GM's layout.
-  const available = availableToolbarControls(!dm)
+  const available = new Set(availableToolbarControls(!dm))
+  if (isRemoteView) available.add('draw')
   const order = (dm ? layout.order : DEFAULT_TOOLBAR_ORDER).filter((id) => available.has(id))
   // The extensions' toolbar items (ui.addToolbarItem), where the stock stand-in used to put them.
-  // A remote view is a players' one: only the items that name it (`views: ['remote']`) and were
-  // opened by their own extension show there.
-  const isRemoteView = view?.getViewType?.() === REMOTE_VIEW_TYPE
   const extensionItems = useExtensionToolbarBodies({
     viewId: viewId ?? '',
     kind: isRemoteView ? 'remote' : 'map',

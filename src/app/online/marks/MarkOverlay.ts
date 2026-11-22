@@ -61,6 +61,14 @@ export class MarkOverlay {
   private strokesTold: readonly SharedStroke[] | undefined = undefined;
   private host: OverlayHost | null = null;
   private marks: Marks = { lasers: [], measures: [] };
+  /**
+   * The tick's second driver: Chromium freezes `requestAnimationFrame` for a window it judges
+   * occluded, and a shared table lives in exactly the windows players keep switching away from —
+   * the overlay's canvas would sit at its first pixel forever. A slow interval draws the frames
+   * rAF will not; at 4 a second it carries gliding ends at a quarter of their pace while hidden,
+   * which still reads as motion, and it does nothing rAF is not already doing when it lives.
+   */
+  private fallback: ReturnType<typeof setInterval> | null = null;
   private idle = 0;
   private zoom = 1;
   private disposed = false;
@@ -111,6 +119,8 @@ export class MarkOverlay {
 
   dispose(): void {
     this.disposed = true;
+    if (this.fallback !== null) clearInterval(this.fallback);
+    this.fallback = null;
     this.detach();
     this.lasers?.destroy();
     this.measures?.destroy();
@@ -173,6 +183,7 @@ export class MarkOverlay {
   private wake(): void {
     this.idle = 0;
     if (this.app !== null && !this.app.ticker.started) this.app.ticker.start();
+    if (this.app !== null && this.fallback === null) this.fallback = setInterval(() => this.tick(), 250);
   }
 
   /** Lays the marks under the map's camera as it is now; false while there is no live map to follow. */
@@ -207,6 +218,10 @@ export class MarkOverlay {
     this.strokes?.tick(now);
     // A pointer or an end still on its way to where its sender left it keeps the frames coming.
     if (this.lasers?.busy !== true && this.measures?.busy !== true && this.strokes?.busy !== true) this.idle += 1;
-    if (this.idle >= IDLE_FRAMES) app.ticker.stop();
+    if (this.idle >= IDLE_FRAMES) {
+      app.ticker.stop();
+      if (this.fallback !== null) clearInterval(this.fallback);
+      this.fallback = null;
+    }
   }
 }

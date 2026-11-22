@@ -101,6 +101,8 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
 
   // Check if this is a player view - use store state which is authoritative
   const isPlayerView = useIsPlayerView(view);
+  /** A remote map view: fed from outside, and a players' own surface that may draw. */
+  const isRemoteView = useAtlasStore(state => state.remoteView !== null);
   // Get loading state from store
   const isMapLoading = useAtlasStore(state => state.isMapLoading);
   const mapLoadingProgress = useAtlasStore(state => state.mapLoadingProgress);
@@ -224,7 +226,7 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
                 {!isPlayerView && <PanelBoundary name="the fog tools"><FogToolBar /></PanelBoundary>}
                 {!isPlayerView && <PanelBoundary name="the lighting tools"><LightingToolBar /></PanelBoundary>}
                 <PanelBoundary name="the measure tools"><MeasureToolBar playerView={isPlayerView} /></PanelBoundary>
-                {!isPlayerView && <PanelBoundary name="the draw tools"><DrawToolBar /></PanelBoundary>}
+                {(!isPlayerView || isRemoteView) && <PanelBoundary name="the draw tools"><DrawToolBar /></PanelBoundary>}
               </>
             )}
           >
