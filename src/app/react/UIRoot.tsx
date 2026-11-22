@@ -323,7 +323,8 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
           {!isPlayerView && <PanelBoundary name="the light settings"><LightPopoverHost /><LightZonePopoverHost /><LevelSurfacePopoverHost /></PanelBoundary>}
           {!isPlayerView && <PanelBoundary name="the selection bar"><SelectionBarHost /></PanelBoundary>}
           {!isPlayerView && <PanelBoundary name="the selection's actions"><SelectionActionsBarHost /></PanelBoundary>}
-          {!isPlayerView && <PanelBoundary name="the measurement's settings"><MeasurePopoverHost /></PanelBoundary>}
+          {/* v4: the measures' popover is every client's editor of the mirrors it holds (a player's own keeps are local entities) — it mounts on players' views as well. */}
+          <PanelBoundary name="the measurement's settings"><MeasurePopoverHost /></PanelBoundary>
 
           {/* Player Character Sheet - REMOVED: Players should only edit via their character sheet file */}
           

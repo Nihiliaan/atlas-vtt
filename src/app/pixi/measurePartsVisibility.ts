@@ -84,8 +84,9 @@ export class MeasurePartsVisibility {
   /** The marks that are no measurements while they show, each with who sees it. */
   private readonly marks = new Map<HideableLayer, MeasureAudience>();
 
-  /** `gmLayers` are the layers only the GM's view of the canvas shows: the handles of the kept measurements and the areas' unlit outlines. */
-  constructor(private readonly live: LiveMeasureParts, private readonly view: () => MeasurePlayersView | null, private readonly gmLayers: readonly HideableLayer[]) {
+  /** `gmLayers` are the layers only the GM's view of the canvas shows: the handles of the kept measurements and the areas' unlit outlines. `playersGmLayer` (v4) names the ones a players'
+   * view may show after all — the handles of the mirrors its player keeps, which are theirs to edit. */
+  constructor(private readonly live: LiveMeasureParts, private readonly view: () => MeasurePlayersView | null, private readonly gmLayers: readonly HideableLayer[], private readonly playersGmLayer: ((layer: HideableLayer) => boolean) | null = null) {
     live.pin.visible = false;
   }
 
@@ -182,7 +183,8 @@ export class MeasurePartsVisibility {
     setLayerVisibility(this.layers(viewer));
   }
 
-  /** Every part as a players' frame shows it, by what they see (`seen`). */
+  /** Every part as a players' frame shows it, by what they see (`seen`): the GM's layers stay out
+   * of a picture — even the ones a players' view shows live (handles are UI, not scene). */
   playerViewLayers(seen: TokenSeen): LayerVisibility[] {
     const layers = this.layers({ seen });
     if (this.live.pin.visible) layers.push({ layer: this.live.pin, visible: false });
@@ -194,10 +196,11 @@ export class MeasurePartsVisibility {
     return [...this.layers({ seen: null, picture: true }), ...this.gmLayers.map((layer) => ({ layer, visible: false }))];
   }
 
-  /** The GM's own layers show on the GM's view of the canvas alone (`seen` is null there). */
+  /** The GM's own layers show on the GM's view of the canvas alone (`seen` is null there) — except
+   * the ones `playersGmLayer` names (v4: the handles of a players' own mirrors), which show always. */
   private showGmLayers({ seen }: Viewer): void {
-    const shown = seen === null;
     for (const layer of this.gmLayers) {
+      const shown = seen === null || this.playersGmLayer?.(layer) === true;
       if (layer.visible !== shown) layer.visible = shown;
     }
   }

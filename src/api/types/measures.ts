@@ -114,6 +114,12 @@ export interface MeasuresApi {
    * or null where the level holds no more.
    */
   create(viewId: ViewId, by: string, measure: WireMeasure, colorFallback?: string): string | null;
+  /** Updates the view's kept measurement `id` to `measure` whole: what an editor's change is on the authoritative view. */
+  updateById(viewId: ViewId, id: string, measure: WireMeasure, colorFallback?: string): void;
+  /** The id of the view's kept measurement that `by` made with exactly this shape and points, or
+   * null: how a re-told keep after the sender's renumbering (a reload of Atlas) finds its entity
+   * instead of making a second one. */
+  idOfContent(viewId: ViewId, by: string, shape: WireMeasure['shape'], pts: readonly number[]): string | null;
   /** Deletes the view's kept measurement `id` (a scene fact the GM keeps, or one a player's keep became). */
   removeById(viewId: ViewId, id: string): void;
   /**

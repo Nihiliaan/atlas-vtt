@@ -1,4 +1,5 @@
 import { levelObjects } from '../../levels/levelObjects';
+import { isMirrorMeasure } from '../../measure/mirrorMeasures';
 import { readMeasure } from '../../measure/keptMeasures';
 import type { KeptMeasure } from '../../measure/measureTypes';
 import type { UISlice } from '../../stores/uiSlice';
@@ -12,9 +13,14 @@ export function keptMeasure(state: Pick<MeasureEditState, 'objects' | 'levels' |
   return readMeasure(id, levelObjects(state).measures?.[id]);
 }
 
-/** A kept measurement's handle and popover need the measurement on the level shown, and the GM's view of a loaded scene. */
+/** A kept measurement's handle and popover need the measurement on the level shown, and the editor's
+ * permission (v4: measures and drawings are out of the GM view's scope — the session view edits them
+ * as the GM's view does): a GM's map view edits anything; a players' view edits the mirrors its
+ * player keeps. */
 export function mayEditMeasure(state: MeasureEditState, id: string): boolean {
-  return !!keptMeasure(state, id) && state.isGMView && !state.isPlayerView && !state.isMapLoading;
+  if (!keptMeasure(state, id) || state.isMapLoading) return false;
+  if (!state.isPlayerView) return true;
+  return isMirrorMeasure(id);
 }
 
 /**

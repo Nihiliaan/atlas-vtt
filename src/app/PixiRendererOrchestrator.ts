@@ -1580,6 +1580,11 @@ export class PixiRendererOrchestrator { // Renamed class
     if (!measure) return;
     const rules = rulesLookup(this.obsApp);
     measure.measurementSettingsProvider = () => mapMeasurementSettings(rules, this.store.getState());
+    // v4: on a remote view the handles layer holds this player's own mirrors — theirs to see and edit.
+    // v4: the handles of kept measures are out of the GM view's scope — they show on a players'
+    // view (this player's mirrors) and on this view with the session view on (the GM edits there too).
+    measure.playersGmLayer = (layer) => (layer as { label?: string }).label === 'measure-handles'
+      && (this.store.getState().remoteView !== null || !this.store.getState().isGMView);
     measure.effects.setMode(this.mapVideoMode);
     // Auras and grouped measurements go with their token as it glides to its place.
     measure.followShown(this.shownPlaces);

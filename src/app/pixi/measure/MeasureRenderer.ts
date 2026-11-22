@@ -1,4 +1,5 @@
 import { openShapeOf } from '../utils/openShape';
+import type { HideableLayer } from '../playerSafeFrame';
 import type { Container } from 'pixi.js';
 import type { Viewport } from 'pixi-viewport';
 import type { StoreApi } from 'zustand/vanilla';
@@ -118,6 +119,9 @@ export class MeasureRenderer {
 
   /** The measurements as data, for whoever passes them on: the live one and the kept ones players may see. */
   public readonly measurements = new MeasurementsSource();
+  /** v4: which of the GM's own layers a players' view may show — the handles of the mirrors its
+   * player keeps. Set by the view's wiring; null (nothing) is the GM-only default. */
+  public playersGmLayer: ((layer: HideableLayer) => boolean) | null = null;
 
   constructor(
     private readonly viewport: Viewport,
@@ -147,7 +151,7 @@ export class MeasureRenderer {
       place: (measure) => this.handlePlace(measure),
       aura: (measure) => this.layer.places.dragSetting(measure, this.look()),
     });
-    this.parts = new MeasurePartsVisibility(this.layer.liveParts, () => this.view, this.gmLayers);
+    this.parts = new MeasurePartsVisibility(this.layer.liveParts, () => this.view, this.gmLayers, (layer) => this.playersGmLayer?.(layer) === true);
     this.live = new LiveMeasuring({
       store,
       grid: gridSystem,
