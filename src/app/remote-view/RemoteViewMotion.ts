@@ -3,7 +3,7 @@
  * owner at the snapped drop point, `remoteDrag.ts`) and the camera, which the owner sets and the
  * player or Fit map moves (`ViewportFollower`).
  */
-import type { EventEmitter } from 'events';
+import type { EventEmitter } from '../utils/typedEmitter';
 import type { Viewport } from 'pixi-viewport';
 import type { TokenMove } from '../../api/types/tokens';
 import type { ViewCamera } from '../services/presentedCamera';

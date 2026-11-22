@@ -25,7 +25,7 @@ const scene = {
 
 describe('a marquee and the drawings and texts', () => {
   it('draws none in the Draw tool: a press there draws', () => {
-    const { store, drag } = selectionHarness({ ...scene, tool: 'draw' });
+    const { store, drag } = selectionHarness({ ...scene, tool: 'draw', drawToolMode: 'rectangle' });
     drag([0, 0], [400, 400]);
     expect(store.getState().selectedIds).toEqual([]);
   });

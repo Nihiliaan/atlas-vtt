@@ -147,7 +147,7 @@ describe('a chain of walls under a finger', () => {
     Object.defineProperty(event, 'pointerType', { value: kind });
     document.body.dispatchEvent(event);
   }
-  /** Three corners placed with Shift, which keeps the chain going, the third on the second; then one more elsewhere. */
+  /** Two corners placed with Shift, which keeps the chain going; the third lands on the second's wall end (a finger's tap ends the chain there, a mouse's click adds nothing); then one more elsewhere. */
   function chainThenTap(kind: 'mouse' | 'touch'): WallSegment[] {
     const { editor, store, wall } = setup();
     const stopWatching = watchInput(document);
@@ -155,8 +155,8 @@ describe('a chain of walls under a finger', () => {
     try {
       editor.pointerDown({ x: 500, y: 400 }, true, false);
       editor.pointerDown({ x: 600, y: 400 }, true, false);
-      editor.pointerDown({ x: 606, y: 404 }, true, false);
-      editor.pointerDown({ x: 700, y: 500 }, true, false);
+      editor.pointerDown({ x: 600, y: 390 }, true, false);
+      editor.pointerDown({ x: 700, y: 420 }, true, false);
       return others(store, wall);
     } finally {
       use('mouse');
@@ -165,11 +165,11 @@ describe('a chain of walls under a finger', () => {
   }
 
   it('ends on a tap on its last corner, the second tap of a double tap: the next tap begins another', () => {
-    expect(chainThenTap('touch')).toMatchObject([{ p1: { x: 500, y: 400 }, p2: { x: 600, y: 400 } }]);
+    expect(chainThenTap('touch')).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }]);
   });
 
   it('goes on from its last corner for a mouse, whose double click ends it', () => {
-    expect(chainThenTap('mouse')).toMatchObject([{ p1: { x: 500, y: 400 }, p2: { x: 600, y: 400 } }, { p1: { x: 600, y: 400 }, p2: { x: 700, y: 500 } }]);
+    expect(chainThenTap('mouse')).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }, { p1: { x: 595, y: 385 }, p2: { x: 700, y: 420 } }]);
   });
 });
 
@@ -192,6 +192,7 @@ describe('a chain of walls without Shift', () => {
         editor.pointerDown(corner, false, false);
         editor.pointerUp();
       }
+      // Corners land on the grid's half-cell points (70px cells): (500,400)→(490,385), (600,400)→(595,385), (600,500)→(595,490).
       return { walls: others(store, wall), store, editor };
     } finally {
       use('mouse');
@@ -201,7 +202,7 @@ describe('a chain of walls without Shift', () => {
 
   it('goes on from corner to corner under a finger, which can hold no Shift, as one undo step once it ends', () => {
     const { walls, store, editor } = threeTaps('touch');
-    expect(walls).toMatchObject([{ p1: { x: 500, y: 400 }, p2: { x: 600, y: 400 } }, { p1: { x: 600, y: 400 }, p2: { x: 600, y: 500 } }]);
+    expect(walls).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }, { p1: { x: 595, y: 385 }, p2: { x: 595, y: 490 } }]);
     expect(new Set(walls.map((wall) => wall.chainId)).size).toBe(1);
     expect(editor.drawingChain).toBe(true);
     const steps = (): number => getHistoryStore(store)?.getState().pastStates.length ?? 0;
@@ -235,7 +236,7 @@ describe('a chain of walls without Shift', () => {
 
   it('ends with its second corner for a mouse, and the third click begins another', () => {
     const { walls, editor } = threeTaps('mouse');
-    expect(walls).toMatchObject([{ p1: { x: 500, y: 400 }, p2: { x: 600, y: 400 } }]);
+    expect(walls).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }]);
     expect(editor.drawingChain).toBe(true);
   });
 });
@@ -255,10 +256,10 @@ describe('a chain of walls and the buttons of the shape under way', () => {
     expect(open.state).toEqual({ canFinish: true, canGoBack: true });
     expect(others(store, wall)).toHaveLength(2);
     open.back();
-    expect(others(store, wall)).toMatchObject([{ p1: { x: 500, y: 400 }, p2: { x: 600, y: 400 } }]);
+    expect(others(store, wall)).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }]);
     // The chain goes on from the corner before.
     editor.pointerDown({ x: 700, y: 400 }, true, false);
-    expect(others(store, wall).map((segment) => segment.p1)).toEqual([{ x: 500, y: 400 }, { x: 600, y: 400 }]);
+    expect(others(store, wall).map((segment) => segment.p1)).toEqual([{ x: 490, y: 385 }, { x: 595, y: 385 }]);
     open.finish();
     expect(open.state).toBeNull();
   });

@@ -367,7 +367,6 @@ export class SelectionManager {
     this.selectionStart = null;
     this.lassoPoints = [];
     // The store subscription shows the new selection, now without a marquee under way
-    const state = this.store.getState();
     const tapped = Math.max(box.width, box.height) * this.zoom() < MARQUEE_TAP_PX;
     state.setSelection(marqueeSelection(state.selectedIds, selectedIds, state.selectMore, tapped));
   }

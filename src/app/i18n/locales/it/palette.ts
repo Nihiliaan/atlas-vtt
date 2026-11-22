@@ -6,6 +6,8 @@ export const palette = {
   'palette.panel.levels': 'Livelli della scena',
   'palette.sceneLevels': 'Livelli della scena',
   'palette.replaceMapImage': 'Sostituisci immagine della mappa',
+  'palette.soloView': 'Vista dal token selezionato',
+  'palette.soloViewExit': 'Interrompi la vista dal token',
   "palette.enterAlignment": "Entra in modalità allineamento",
   "palette.enterPlayerMode": "Entra in modalità giocatore",
   "palette.exitPlayerMode": "Esci dalla modalità giocatore",

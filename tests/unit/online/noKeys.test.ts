@@ -74,7 +74,7 @@ describe('online play\'s source', () => {
 describe('the Atlas account\'s source', () => {
   const SRC = path.resolve(__dirname, '../../../src/app');
   const files = [...sources(path.join(SRC, 'account')), ...sources(path.join(SRC, 'armarium'))];
-  const naming = (pattern: RegExp): string[] => files.filter((file) => pattern.test(readFileSync(file, 'utf8'))).map((file) => path.relative(SRC, file)).sort();
+  const naming = (pattern: RegExp): string[] => files.filter((file) => pattern.test(readFileSync(file, 'utf8'))).map((file) => path.relative(SRC, file).split(path.sep).join("/")).sort();
 
   it('reads the token from secret storage in the token store alone, and holds it in the account alone', () => {
     expect(naming(/getSecret\(/)).toEqual(['account/tokenStore.ts']);

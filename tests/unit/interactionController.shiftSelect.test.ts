@@ -22,6 +22,7 @@ function makeController(selectedIds: string[], selectMore = false): { controller
       activeTool: 'select',
       selectedIds,
       selectMore,
+      remoteView: null,
       setSelection,
       setIsDragging: vi.fn(),
       setTokenPositions,

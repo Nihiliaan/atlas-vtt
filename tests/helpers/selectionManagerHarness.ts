@@ -24,6 +24,8 @@ export interface SelectionScene {
   texts?: Record<string, TextElement>;
   /** The tool in hand; the select tool unless named. `'draw'` is the Draw tool, which draws no marquee. */
   tool?: 'select' | 'move' | 'draw';
+  /** The Draw tool's mode in hand; the Select mode unless named, which is the one that takes a marquee. */
+  drawToolMode?: string;
   /** What the view's drawings and texts tell the selection; unset, nothing. */
   annotations?: AnnotationSelectionHost;
 }
@@ -48,13 +50,13 @@ export function penStroke(id: string, points: Array<{ x: number; y: number }>): 
  * A `SelectionManager` with the select tool, on a viewport whose world
  * coordinates are its screen coordinates, over the given tokens and drawings.
  */
-export function selectionHarness({ selectionMode = 'box', tokens, drawings = {}, texts = {}, tool = 'select', annotations }: SelectionScene): SelectionHarness {
+export function selectionHarness({ selectionMode = 'box', tokens, drawings = {}, texts = {}, tool = 'select', drawToolMode = 'select', annotations }: SelectionScene): SelectionHarness {
   const viewport = Object.assign(new Container(), { toWorld: (point: { x: number; y: number }) => ({ x: point.x, y: point.y }) });
   const tokenRecords = Object.fromEntries(Object.keys(tokens).map((id) => [id, { id }]));
   const store = createStore(subscribeWithSelector(() => ({
     selectedIds: [] as string[],
     activeTool: tool,
-    drawTool: { ...DEFAULT_DRAW_TOOL, mode: 'select' },
+    drawTool: { ...DEFAULT_DRAW_TOOL, mode: drawToolMode },
     selectionMode,
     objects: { tokens: tokenRecords, drawings, texts },
     setSelection(ids: string[]) { store.setState({ selectedIds: ids }); },

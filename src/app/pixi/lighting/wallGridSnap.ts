@@ -43,3 +43,15 @@ export function snapWallCorner(grid: Grid | null, point: Point, free = false): P
     y: offsetY + Math.round((point.y - offsetY) / half) * half,
   };
 }
+
+/** A zone's corner on the nearest of `grid`'s crossings, or the point itself where nothing snaps. */
+export function snapGridCrossing(grid: WallGridState | null | undefined, point: Point): Point {
+  const grid2 = wallSnapGrid(grid);
+  if (!grid2) return { x: point.x, y: point.y };
+  const offsetX = grid2.offsetX ?? 0;
+  const offsetY = grid2.offsetY ?? 0;
+  return {
+    x: offsetX + Math.round((point.x - offsetX) / grid2.size) * grid2.size,
+    y: offsetY + Math.round((point.y - offsetY) / grid2.size) * grid2.size,
+  };
+}

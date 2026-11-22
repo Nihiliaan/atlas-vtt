@@ -118,7 +118,6 @@ import { draw } from './draw';
 import { experimental } from './experimental';
 import { fog } from './fog';
 import { glass } from './glass';
-import { graphics } from './graphics';
 import { itemBundle } from './itemBundle';
 import { itemReview } from './itemReview';
 import { measure } from './measure';

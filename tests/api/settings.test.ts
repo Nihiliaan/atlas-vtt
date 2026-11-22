@@ -90,6 +90,6 @@ describe('storage', () => {
     existing.delete('atlas-vtt/.atlas-data/extensions/atlas-vtt-connect');
     await api.folder();
     expect(created.filter((path) => path === 'atlas-vtt/.atlas-data/extensions/atlas-vtt-connect')).toHaveLength(2);
-    expect(storageApi(app, 'Not An Id').folder()).rejects.toThrow(/kebab-case/);
+    await expect(storageApi(app, 'Not An Id').folder()).rejects.toThrow(/kebab-case/);
   });
 });

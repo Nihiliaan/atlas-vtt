@@ -55,6 +55,8 @@ export class WallEditor {
   private free = false;
   /** The press being decided: a marquee while it drags, a chain start where it is released. */
   private marquee: Marquee | null = null;
+  /** Where the last corner's press came from, raw: the very spot clicked again ends the chain. */
+  private lastCornerRaw: Point | null = null;
   /** The press that is down began the chain under way: lost, it takes the chain's first corner with it. */
   private pressBeganChain = false;
   /**
@@ -140,9 +142,17 @@ export class WallEditor {
       return true;
     }
     if (settings.mode === 'point-to-point' || settings.subMode === 'select') {
-      // A press away from walls may become a marquee: dragged, it takes the walls it touches;
-      // clicked in place, it starts a chain in the walls mode, and in the Select mode it is nothing yet.
+      // A press away from walls places its corner at once (a finger has no release to wait for),
+      // and may still become a marquee: dragged past a click's reach it takes the walls it
+      // touches, and the corner it placed goes back. In the Select mode it selects alone.
       this.marquee = { pressAt: point, addTo: ctrl, shift, free: alt, box: null };
+      if (settings.mode === 'point-to-point') {
+        // The chain's first corner lands on the grid like every later one (`placeCorner`).
+        const at = this.cornerAt(point, alt);
+        this.tool.addVertex(at.x, at.y, shift);
+        this.pressBeganChain = true;
+        this.lastCornerRaw = point;
+      }
       return true;
     }
     const start = this.vertexAt(point) ?? point;
@@ -188,6 +198,7 @@ export class WallEditor {
       this.walls.clearSelection();
       this.startChainAt(clicked);
     }
+    this.pressBeganChain = false;
     this.finishStroke();
   }
 
@@ -199,6 +210,7 @@ export class WallEditor {
     this.walls.cancelDrag();
     const began = this.pressBeganChain;
     this.pressBeganChain = false;
+    this.lastCornerRaw = null;
     if (!this.tool.isCurrentlyDrawing()) return;
     if (this.tool.getSettings().mode !== 'freeform') {
       if (began && this.tool.getCurrentChain().length === 1) this.tool.cancelDrawing();
@@ -292,11 +304,17 @@ export class WallEditor {
       this.tool.finishChain();
       return;
     }
-    if (same(last)) {
+    // The very spot clicked again ends the chain with what it has, as a right-click does; a click
+    // near the last corner that its wall end pulls in adds nothing, and the chain goes on.
+    const raw = this.lastCornerRaw;
+    if (last && raw && point.x === raw.x && point.y === raw.y) {
       this.finishChain();
+      this.lastCornerRaw = null;
       return;
     }
+    if (same(last)) return;
     if (!shift && fingerReaches()) this.fingerChain = true;
+    this.lastCornerRaw = point;
     this.tool.addVertex(at.x, at.y, (shift || fingerReaches()) && !same(chain[0]));
   }
 
@@ -305,10 +323,19 @@ export class WallEditor {
     this.tool.continueFromEndpoint(point.x, point.y, chainEndingAt(point, levelObjects(this.store.getState()).walls));
   }
 
+  /** The corner a press that becomes a marquee placed going down goes back: the drag selects, it draws nothing. */
+  private takeBackPlacedCorner(): void {
+    if (!this.pressBeganChain) return;
+    this.pressBeganChain = false;
+    if (this.tool.getCurrentChain().length === 1) this.tool.cancelDrawing();
+    else this.tool.removeLastVertex();
+  }
+
   /** The pressed floor follows the pointer; past a click's reach, the press draws a marquee's box. */
   private moveMarquee(point: Point): void {
     const marquee = this.marquee!;
     if (!marquee.box && Math.hypot(point.x - marquee.pressAt.x, point.y - marquee.pressAt.y) < MARQUEE_THRESHOLD / this.renderer.zoom) return;
+    if (!marquee.box) this.takeBackPlacedCorner();
     marquee.box = {
       minX: Math.min(marquee.pressAt.x, point.x),
       maxX: Math.max(marquee.pressAt.x, point.x),
@@ -318,20 +345,20 @@ export class WallEditor {
     this.renderer.setMarquee(marquee.box);
   }
 
-  /** A marquee's release: the walls its box touches take the selection; a click on the floor lets go of a selection there is, and in the walls mode starts a chain where there is none. */
+  /** A marquee's release: the walls its box touches take the selection; a click on the floor lets go of a selection there is. */
   private finishMarquee(marquee: Marquee): void {
     this.renderer.setMarquee(null);
     if (!marquee.box) {
       // Ctrl's press adds to a marquee and clears nothing: a click of it on the floor does neither.
       if (marquee.addTo) return;
       if (this.walls.hasSelection()) {
+        // The click lets go of the walls held, and takes back the corner it placed going down.
         this.walls.clearSelection();
+        this.takeBackPlacedCorner();
         return;
       }
-      // The Select mode places nothing: a click of its own on the floor has let go of a selection above.
-      if (!this.drawsChains) return;
-      const at = this.cornerAt(marquee.pressAt, marquee.free);
-      this.tool.addVertex(at.x, at.y, marquee.shift);
+      // The walls mode's corner was placed when the press went down; a Select mode's floor press
+      // selects nothing. A click on a wall end goes on from it instead (`pointerUp`).
       return;
     }
     const walls = levelObjects(this.store.getState()).walls;
@@ -365,6 +392,7 @@ export class WallEditor {
   /** Ends a drag, a door placement, a marquee and the chain or stroke being drawn. */
   private stop(): void {
     this.marquee = null;
+    this.lastCornerRaw = null;
     this.renderer.setMarquee(null);
     this.walls.handlePointerUp();
     this.doors.cancel();

@@ -571,9 +571,6 @@ export class InteractionController implements ITokenInteractionController {
   }
 
   private onPointerUp = (e: FederatedPointerEvent): void => {
-    // Only the primary button's release ends the press or drag: a right-click mid-drag adds a
-    // waypoint (`DragRuler.addWaypoint`), and its release must not drop the tokens the same breath.
-    if (!isPrimaryPress(e)) return;
     this.endDrag(this.viewport.toWorld(e.global), { x: e.clientX, y: e.clientY, doc: this.viewport.options?.events?.domElement?.ownerDocument });
   };
 

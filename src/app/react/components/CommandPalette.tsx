@@ -124,7 +124,8 @@ export function CommandPalette({ isOpen, onClose, toolbarRef, onCustomizeToolbar
   const hotkeyLabel = useHotkeyLabels();
   const store = useViewStoreHook();
   const setActiveTool = useAtlasStore(state => state.setActiveTool);
-  const { app, view } = useAtlasUI();
+  const ui = useAtlasUI();
+  const { app, view } = ui;
   const isPlayerView = useAtlasStore(state => state.isPlayerView);
   const isPlayerWindowFrozen = useStore(playerWindowStore, (s) => s.isFrozen);
   const isPlayerMode = view?.isInPlayerMode?.() ?? false;

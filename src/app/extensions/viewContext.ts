@@ -9,7 +9,7 @@ export function viewContextOf(
 ): ViewContext {
   return {
     viewId: view.viewId,
-    kind: view.getViewType() === REMOTE_VIEW_TYPE ? 'remote' : 'map',
+    kind: view.getViewType?.() === REMOTE_VIEW_TYPE ? 'remote' : 'map',
     isPlayerView: store.getState().isPlayerView,
   };
 }

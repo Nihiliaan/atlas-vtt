@@ -101,7 +101,6 @@ import { dungeonScene } from './dungeonScene';
 import { experimental } from './experimental';
 import { fog } from './fog';
 import { glass } from './glass';
-import { graphics } from './graphics';
 import { initRules } from './initRules';
 import { itemBundle } from './itemBundle';
 import { itemReview } from './itemReview';

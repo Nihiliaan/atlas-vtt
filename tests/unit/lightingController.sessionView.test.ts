@@ -440,8 +440,8 @@ describe('the lighting tool while its editor is hidden', () => {
     wired.pointerMove(120, 140, {} as FederatedPointerEvent);
     store.getState().setGMView(false);
     wired.pointerMove(400, 400, {} as FederatedPointerEvent);
-    // The joint's last seen position is the one it keeps, on the grid like any drag of it.
-    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 140, y: 140 });
+    // The joint's last seen position is the one it keeps, on the half-cell points of the grid like any drag of it.
+    expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 105, y: 140 });
     getHistoryStore(store).getState().undo();
     expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 100, y: 100 });
   });

@@ -21,7 +21,7 @@ $extension-panel-top: 64px; // below the scene tabs, where the loot roller first
 
 .atlas-extension-panel {
   @include atlas-elevated-surface;
-  @include atlas-panel-radius($radius-2xl);
+  @include atlas-panel-radius($surface-radius);
   display: flex;
   flex-direction: column;
   width: $extension-panel-width;
