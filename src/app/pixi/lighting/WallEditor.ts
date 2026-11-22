@@ -1,10 +1,11 @@
-import type { EventEmitter } from 'events';
+import type { EventEmitter } from '../../utils/typedEmitter';
 import type { Container } from 'pixi.js';
 import type { Viewport } from 'pixi-viewport';
 import { chosenLightPreset, emissionOf } from '../../lighting/lightPresetChoice';
 import type { LightPresetDefinition } from '../../types/lightPresetTypes';
 import type { ViewAtlasStore } from '../../storeFactory';
 import { runHistoryTransaction } from '../../stores/history';
+import { placesFreely } from '../../types/toolSwitches';
 import { WallTool, type WallToolMode, type WallToolSubMode } from '../../tools/WallTool';
 import type { Point } from '../../types/visionTypes';
 import type { WallType } from '../../types/wallTypes';
@@ -15,9 +16,11 @@ import type { Box } from '../../vision/polygonBounds';
 import { areaTouches } from '../../annotations/selectArea';
 import { WallDrawingSession } from './WallDrawingSession';
 import { splitWall } from './wallEdits';
-import { chainEndingAt, wallEndNear } from './wallEnds';
+import { chainEndingAt, wallEndNear, wallEndReach } from './wallEnds';
 import { snapWallCorner, wallSnapGrid } from './wallGridSnap';
+import { fingerReaches } from '../utils/pointerReach';
 import { levelObjects } from '../../levels/levelObjects';
+import { openShapeOf, type OpenShape, type OpenShapeControls } from '../utils/openShape';
 
 interface SegmentEvent { p1: Point; p2: Point; type: WallType; chainId: string }
 
@@ -52,6 +55,20 @@ export class WallEditor {
   private free = false;
   /** The press being decided: a marquee while it drags, a chain start where it is released. */
   private marquee: Marquee | null = null;
+  /** The press that is down began the chain under way: lost, it takes the chain's first corner with it. */
+  private pressBeganChain = false;
+  /**
+   * The chain under way goes on because a finger placed its corners, with no Shift held: a finger has no Escape to
+   * drop it by either, so what ends it without a word (another mode, another tool) keeps its walls, as it keeps a
+   * mouse's wall of two clicks.
+   */
+  private fingerChain = false;
+  private readonly open: OpenShape;
+  /** What the buttons of a chain under way do: end it where it is, and take its last corner back. */
+  private readonly openControls: OpenShapeControls = {
+    finish: () => this.tool.finishChain(),
+    back: () => this.tool.removeLastVertex(),
+  };
 
   /** `onLightSelection` shows the selected lights on their markers; `lightPresets` are the lights of the map's collection. */
   constructor(
@@ -66,6 +83,7 @@ export class WallEditor {
     this.doors = new DoorPlacement(store, this.renderer, this.walls);
     this.tool = new WallTool(eventBus);
     this.drawing = new WallDrawingSession(store);
+    this.open = openShapeOf(store);
     this.listen(eventBus);
   }
 
@@ -84,9 +102,10 @@ export class WallEditor {
     else this.stop();
   }
 
-  /** Alt places a wall's corner freely, where it would otherwise land on a wall's end close by. */
-  pointerDown(point: Point, shift: boolean, ctrl: boolean, alt: boolean = false): boolean {
+  /** A wall's corner lands on a wall's end close by while the tool's Snap is on; Alt turns that around for the press. */
+  pointerDown(point: Point, shift: boolean, ctrl: boolean, altHeld: boolean = false): boolean {
     if (!this.shown) return false;
+    const alt = this.placesFreely(altHeld);
     if (this.doors.active) {
       this.doors.confirm();
       return true;
@@ -134,8 +153,9 @@ export class WallEditor {
     return true;
   }
 
-  pointerMove(point: Point, alt: boolean = false): void {
+  pointerMove(point: Point, altHeld: boolean = false): void {
     if (!this.shown) return;
+    const alt = this.placesFreely(altHeld);
     this.free = alt;
     if (this.doors.active) {
       this.doors.move(point);
@@ -169,6 +189,23 @@ export class WallEditor {
       this.startChainAt(clicked);
     }
     this.finishStroke();
+  }
+
+  /**
+   * The press is lost (a second finger, a touch the system took): a stroke drawn freehand goes and a held joint goes
+   * back. A chain placed corner by corner stays, but for one this very press began: its first corner goes with it.
+   */
+  pointerCancel(): void {
+    this.walls.cancelDrag();
+    const began = this.pressBeganChain;
+    this.pressBeganChain = false;
+    if (!this.tool.isCurrentlyDrawing()) return;
+    if (this.tool.getSettings().mode !== 'freeform') {
+      if (began && this.tool.getCurrentChain().length === 1) this.tool.cancelDrawing();
+      return;
+    }
+    this.tool.cancelDrawing();
+    this.renderer.preview.clearStroke();
   }
 
   /** A double click ends the chain being drawn. */
@@ -239,16 +276,28 @@ export class WallEditor {
     this.tool.finishChain();
   }
 
-  /** The chain's next corner, on the wall end close by unless `free`, else on the grid, else where the pointer is. A click on its last corner ends the chain, and one that closes the chain on its first ends it. */
+  /**
+   * The chain's next corner, on the wall end close by unless `free`. A click on its last corner ends the chain, and one
+   * that closes the chain on its first ends it. A finger's tap on the last corner ends the chain too: the second tap of a
+   * double tap, which a touch screen need not report as the double click that ends a chain for a mouse. Under a finger
+   * the chain goes on from corner to corner as it does with Shift, which a finger cannot hold.
+   */
+
   private placeCorner(point: Point, shift: boolean, free: boolean): void {
     const at = this.cornerAt(point, free);
     const chain = this.tool.getCurrentChain();
     const same = (other: Point | undefined): boolean => !!other && other.x === at.x && other.y === at.y;
-    if (same(chain[chain.length - 1])) {
+    const last = chain[chain.length - 1];
+    if (fingerReaches() && last && Math.hypot(point.x - last.x, point.y - last.y) <= wallEndReach(this.renderer.zoom)) {
+      this.tool.finishChain();
+      return;
+    }
+    if (same(last)) {
       this.finishChain();
       return;
     }
-    this.tool.addVertex(at.x, at.y, shift && !same(chain[0]));
+    if (!shift && fingerReaches()) this.fingerChain = true;
+    this.tool.addVertex(at.x, at.y, (shift || fingerReaches()) && !same(chain[0]));
   }
 
   /** Starts a chain at a wall end; it continues the chain of the one wall ending there. */
@@ -324,10 +373,16 @@ export class WallEditor {
       this.finishStroke();
       this.tool.finishChain();
     } else {
+      this.leaveChain();
       this.tool.cancelDrawing();
     }
     this.renderer.preview.clear();
     this.renderer.preview.clearStroke();
+  }
+
+  /** Whether a press lands where it is: the tool's Snap switch is off, or Alt turns it around. */
+  private placesFreely(altHeld: boolean): boolean {
+    return placesFreely(this.store.getState(), 'lightingSnap', altHeld);
   }
 
   private wallEndNear(point: Point, also: readonly Point[] = []): Point | null {
@@ -365,30 +420,58 @@ export class WallEditor {
       eventBus.on(event, handler);
       this.cleanups.push(() => eventBus.off(event, handler));
     };
-    on('wall-submode-changed', (subMode: WallToolSubMode) => this.tool.setSubMode(subMode));
+    on('wall-submode-changed', (subMode: WallToolSubMode) => {
+      this.leaveChain();
+      this.tool.setSubMode(subMode);
+    });
     on('wall-type-changed', (type: WallType) => this.tool.setWallType(type));
-    on('wall-mode-changed', (mode: WallToolMode) => this.tool.setMode(mode));
+    on('wall-mode-changed', (mode: WallToolMode) => {
+      this.leaveChain();
+      this.tool.setMode(mode);
+    });
     on('lighting-preset-changed', (preset: string) => this.tool.setLightPreset(preset));
     on('wall-chain-start', (point: Point) => {
+      this.fingerChain = false;
       this.drawing.start();
       this.renderer.preview.setAnchor(point);
+      this.tellOpen();
     });
     on('wall-segment-created', ({ p1, p2, type, chainId }: SegmentEvent) => {
       this.drawing.add({ type, p1, p2, chainId, closed: true });
       if (this.tool.isCurrentlyDrawing()) this.renderer.preview.setAnchor(p2);
+      this.tellOpen();
+    });
+    on('wall-segment-removed', (anchor: Point) => {
+      this.drawing.removeLast();
+      this.renderer.preview.setAnchor(anchor);
+      this.tellOpen();
     });
     on('wall-chain-finish', () => {
       this.drawing.finish();
       this.renderer.preview.clear();
+      this.tellOpen();
     });
     on('wall-drawing-cancelled', () => {
       this.drawing.cancel();
       this.renderer.preview.clear();
       this.renderer.preview.clearStroke();
+      this.tellOpen();
     });
   }
 
+  /** The tool or its mode is left with a chain under way: a finger's chain ends there and keeps its walls; a keyboard's is dropped by what follows. */
+  private leaveChain(): void {
+    if (this.fingerChain && this.drawingChain) this.tool.finishChain();
+  }
+
+  /** A chain that waits for its next corner is known to the buttons that end it and take a corner back. */
+  private tellOpen(): void {
+    if (this.drawingChain) this.open.show(this, this.openControls, { canFinish: true, canGoBack: this.tool.getCurrentChain().length > 1 });
+    else this.open.end(this);
+  }
+
   destroy(): void {
+    this.open.end(this);
     this.drawing.finish();
     for (const cleanup of this.cleanups) cleanup();
     this.renderer.destroy();

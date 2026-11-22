@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { Container, EventBoundary, FederatedPointerEvent, Text, type EventSystem } from 'pixi.js';
 import { Viewport } from 'pixi-viewport';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MeasurementSettings } from '../../../src/app/grid/measurementFormat';
 import { areaMapOf } from '../../../src/app/measure/areaOnMap';
 import { DEFAULT_MEASURE_TOOL, type KeptMeasure, type MeasureInput as KeptInput, type MeasureToolOptions } from '../../../src/app/measure/measureTypes';
@@ -9,6 +9,7 @@ import type { MeasureLook } from '../../../src/app/pixi/measure/DrawnMeasure';
 import { LiveMeasuring, type LiveMeasuringState } from '../../../src/app/pixi/measure/LiveMeasuring';
 import { MeasureInput } from '../../../src/app/pixi/measure/MeasureInput';
 import { MeasureLayer } from '../../../src/app/pixi/measure/MeasureLayer';
+import { LIVE_DISSOLVE_MS } from '../../../src/app/pixi/measure/measurePresence';
 import { MeasurePartsVisibility } from '../../../src/app/pixi/measurePartsVisibility';
 import type { WallSegment } from '../../../src/app/types/wallTypes';
 import { stubJsdomGraphics } from '../../mocks/jsdomGraphics';
@@ -26,8 +27,11 @@ const WALL: WallSegment = { id: 'w', kind: 'wall', type: 'solid', p1: { x: 490, 
 function standalone(): {
   tool: MeasureToolOptions;
   kept: KeptMeasure[];
+  held: { from?: 'move' | undefined };
   map: Container;
   viewport: Viewport;
+  live: LiveMeasuring;
+  layer: MeasureLayer;
   pointer(type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y: number, button?: number): void;
   key(key: string): void;
   /** A right button's press on the canvas itself: the chorded mousedown a drag's right-click arrives as. */
@@ -43,9 +47,11 @@ function standalone(): {
   viewport.addChild(map);
   const tool: MeasureToolOptions = { ...DEFAULT_MEASURE_TOOL };
   const kept: KeptMeasure[] = [];
+  const held: { from?: 'move' | undefined } = {};
   const state: LiveMeasuringState = {
     grid: { snapToGrid: true, size: CELL },
     get measureTool() { return tool; },
+    get heldRulerFrom() { return held.from; },
     lighting: { enabled: true },
     addMeasure: (measure: KeptInput) => {
       const id = `own${kept.length}`;
@@ -77,7 +83,7 @@ function standalone(): {
   input.setEnabled(true);
   const boundary = new EventBoundary(viewport);
   return {
-    tool, kept, map, viewport,
+    tool, kept, held, map, viewport, live, layer,
     pointer(type, x, y, button = 0): void {
       const event = new FederatedPointerEvent(boundary);
       event.button = button;
@@ -209,5 +215,43 @@ describe('the measure tool without a view\'s store', () => {
     // The top of the map holds the rulers' ink and the labels, and no layer of outlines.
     expect(s.viewport.children.map((child) => child.label)).toEqual(['under-tokens', 'measures', 'measure-labels']);
     expect(s.viewport.getChildByLabel('measures')?.getLocalBounds().width).toBe(0);
+  });
+
+  it('measures with a ruler that is never kept while the measure key is held, whatever shape and Keep the tool has', () => {
+    const s = (tool = standalone());
+    s.tool.mode = 'circle';
+    s.tool.keep = true;
+    s.held.from = 'move';
+    s.pointer('pointerdown', 105, 105);
+    s.pointer('pointermove', 315, 105);
+    s.pointer('pointerup', 315, 105);
+    expect(s.kept).toEqual([]);
+    expect(texts(s.viewport).length).toBeGreaterThan(0);
+    s.held.from = undefined;
+    s.pointer('pointerdown', 105, 105);
+    s.pointer('pointermove', 315, 105);
+    s.pointer('pointerup', 315, 105);
+    expect(s.kept[0]?.shape).toBe('circle');
+  });
+
+  it('lets the held ruler dissolve when it is let go, and clears it once that is done', () => {
+    vi.useFakeTimers();
+    try {
+      const s = (tool = standalone());
+      const dissolve = vi.spyOn(s.layer, 'dissolveLive');
+      const clear = vi.spyOn(s.layer, 'clearLive');
+      s.held.from = 'move';
+      s.pointer('pointerdown', 105, 105);
+      s.pointer('pointermove', 315, 105);
+      s.pointer('pointerup', 315, 105);
+      s.held.from = undefined;
+      s.live.dissolve();
+      expect(dissolve).toHaveBeenCalledWith(LIVE_DISSOLVE_MS);
+      expect(clear).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(LIVE_DISSOLVE_MS);
+      expect(clear).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -1,4 +1,4 @@
-import type { EventEmitter } from 'events';
+import type { EventEmitter } from '../../utils/typedEmitter';
 import type { Viewport } from 'pixi-viewport';
 import { MAX_LIGHT_ZONES, MAX_ZONE_CORNERS, lightZoneList } from '../../lighting/lightZones';
 import { levelObjects } from '../../levels/levelObjects';
@@ -10,6 +10,7 @@ import { PolygonAreaEditor } from '../areas/PolygonAreaEditor';
 import { lightZoneOverlay } from './LightZoneOverlay';
 import { snapWallCorner, wallSnapGrid } from './wallGridSnap';
 import { wallEndNear } from './wallEnds';
+import { placesFreely } from '../../types/toolSwitches';
 
 export interface LightZoneEditorDeps {
   viewport: Viewport;
@@ -63,7 +64,7 @@ export class LightZoneEditor extends PolygonAreaEditor<LightZone> {
         },
         // The engine reads a zone's outline from a list of this length: the last corner closes it.
         maxCorners: MAX_ZONE_CORNERS,
-        snap: (point, { altKey }) => (altKey ? point : wallEndNear(point, levelObjects(store.getState()).walls, viewport.scale.x) ?? snapWallCorner(wallSnapGrid(store.getState().grid), point)),
+        snap: (point, { altKey }) => (placesFreely(store.getState(), 'lightingSnap', altKey) ? point : wallEndNear(point, levelObjects(store.getState()).walls, viewport.scale.x) ?? snapWallCorner(wallSnapGrid(store.getState().grid), point)),
       },
     });
     zoneDeps.eventBus.on('wall-submode-changed', this.onSubMode);
