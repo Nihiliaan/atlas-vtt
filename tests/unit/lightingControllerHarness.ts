@@ -28,6 +28,7 @@ const lightingView = vi.hoisted(() => (deps: SceneLightingDeps): SceneLightingVi
   modeLayer: { visible: false },
   isEnabled: () => deps.store.getState().lighting.enabled,
   currentSight: () => SEES_ALL,
+  currentSoloSight: () => null,
   sightIsCurrent: () => true,
   lightReaches: () => [],
   ambientLight: () => ({ ambient: 1 }),

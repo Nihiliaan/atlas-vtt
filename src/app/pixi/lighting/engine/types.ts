@@ -76,8 +76,12 @@ export interface EngineScene extends Pick<SceneLighting, 'ambientColor' | 'explo
   sight: Sight;
   /** Different sight for the local player frame; absent when both pictures share it. */
   playerSight?: Sight;
+  /** The GM's preview of one token's perspective (`soloSightOf`); absent while the canvas shows no such preview. */
+  soloSight?: Sight;
   /** The player frame's footprints where they differ from the GM's. */
   playerSpots?: readonly SeenSpot[];
+  /** The solo preview's footprints, of the one token alone. */
+  soloSpots?: readonly SeenSpot[];
   /** Tokens seen where no sense shows the map: each is shown within its footprint (`seenSpots`). */
   spots?: readonly SeenSpot[];
   /** Footprint radius of a vision token, for the soft edges of its sight. */

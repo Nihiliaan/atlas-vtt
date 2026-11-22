@@ -15,6 +15,8 @@ export interface LightingSceneEvents {
   revealExplored: () => void;
   /** The key that shows the players' lighting (`lightingPeek`) was pressed or let go. */
   peek: (held: boolean) => void;
+  /** The key that previews the selected token's perspective (`tokenPeek`) was pressed or let go. */
+  tokenPeek: (held: boolean) => void;
   /** Ends whatever is being edited: a drag, a zone half drawn, a stroke, an open popover. */
   stopEditing: () => void;
   /** The scene is about to go: what is pending of it is saved first. */
@@ -27,10 +29,12 @@ export interface LightingSceneEvents {
  * the scene unloading, and another Obsidian tab coming to the front (by a key, without a press
  * that would close a popover). Returns what stops listening.
  */
-export function listenToLightingSceneEvents({ eventBus, obsApp, viewId, resetExplored, revealExplored, peek, stopEditing, beforeMapUnload }: LightingSceneEvents): Array<() => void> {
-  const peekKey = (): string => (SettingsService.forApp(obsApp)?.getHotkeys() ?? DEFAULT_MAP_HOTKEYS).lightingPeek;
+export function listenToLightingSceneEvents({ eventBus, obsApp, viewId, resetExplored, revealExplored, peek, tokenPeek, stopEditing, beforeMapUnload }: LightingSceneEvents): Array<() => void> {
+  const hotkeys = (): ReturnType<SettingsService['getHotkeys']> => (SettingsService.forApp(obsApp)?.getHotkeys() ?? DEFAULT_MAP_HOTKEYS);
+  const peekKey = (): string => hotkeys().lightingPeek;
+  const tokenPeekKey = (): string => hotkeys().tokenPeek;
   // Editing stops before what is pending of the scene is saved, so it is registered first.
-  const cleanups: Array<() => void> = [bindHoldHotkey(window, peekKey, viewId, peek), onLeavingView({ eventBus, obsApp, viewId }, stopEditing)];
+  const cleanups: Array<() => void> = [bindHoldHotkey(window, peekKey, viewId, peek), bindHoldHotkey(window, tokenPeekKey, viewId, tokenPeek), onLeavingView({ eventBus, obsApp, viewId }, stopEditing)];
   const on = (event: string, handler: () => void): void => {
     eventBus.on(event, handler);
     cleanups.push(() => eventBus.off(event, handler));

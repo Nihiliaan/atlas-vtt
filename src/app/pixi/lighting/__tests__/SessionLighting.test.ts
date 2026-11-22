@@ -37,6 +37,8 @@ function setup(): Setup {
       { layer: gm.doorBadges, visible: true },
       { layer: gm.lightMarkers, visible: !tool },
     ],
+    soloActive: () => false,
+    soloLayers: () => [],
     onChange,
   });
   session.sync();

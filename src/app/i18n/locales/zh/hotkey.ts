@@ -68,4 +68,5 @@ export const hotkey: Translation = {
   'hotkey.closeDialog': '关闭对话框',
   'hotkey.navigateMenus': '在菜单中移动',
   'hotkey.lightingPeek': '按住以查看玩家所见',
+  'hotkey.tokenPeek': '按住以所选 token 视角观察',
 };

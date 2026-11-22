@@ -7,6 +7,9 @@ import { pierceShapes, sightFromOutside } from './senseDrawing';
 import { SightMeshes } from './SightMeshes';
 import type { EngineScene } from './types';
 
+/** What picture a frame draws: the composite's two looks, plus the solo preview's, which draws as the players' one. */
+export type SightFrameMode = LightingMode | 'solo';
+
 interface FrameSight {
   meshes: SightMeshes;
   sight: Sight;
@@ -31,6 +34,7 @@ export class SceneSightLayers {
   readonly view = new Container({ label: 'frameSight' });
   private gm: FrameSight | null = null;
   private player: FrameSight | null = null;
+  private solo: FrameSight | null = null;
   private outside: { sight: Sight; shapes: readonly PierceShape[] } | null = null;
 
   update(scene: EngineScene): void {
@@ -47,21 +51,25 @@ export class SceneSightLayers {
     } else {
       this.player = this.updateFrame(this.player, sight, spots, scene.sightRadius, unlimited, outside);
     }
+    this.solo = this.updateSolo(scene, unlimited, outside);
   }
 
-  select(mode: LightingMode): Pick<FrameSight, 'sight' | 'spots' | 'pierce'> | null {
+  select(mode: SightFrameMode): Pick<FrameSight, 'sight' | 'spots' | 'pierce'> | null {
     if (!this.gm) return null;
-    const selected = mode === 'player' && this.player ? this.player : this.gm;
+    const selected = mode === 'solo' && this.solo ? this.solo : mode === 'player' && this.player ? this.player : this.gm;
     this.gm.meshes.view.visible = selected === this.gm;
     if (this.player) this.player.meshes.view.visible = selected === this.player;
+    if (this.solo) this.solo.meshes.view.visible = selected === this.solo;
     return selected;
   }
 
   clear(): void {
     this.gm?.meshes.destroy();
     this.player?.meshes.destroy();
+    this.solo?.meshes.destroy();
     this.gm = null;
     this.player = null;
+    this.solo = null;
     this.outside = null;
   }
 
@@ -88,5 +96,18 @@ export class SceneSightLayers {
     frame.radius = radius;
     frame.outside = outside;
     return frame;
+  }
+
+  /** The preview of one token's perspective: a frame of its own while the scene holds one, none while it shares the GM's. */
+  private updateSolo(scene: EngineScene, unlimited: number, outside: readonly PierceShape[]): FrameSight | null {
+    const { soloSight } = scene;
+    if (!soloSight || soloSight === scene.sight) {
+      if (this.solo) {
+        this.solo.meshes.destroy();
+        this.solo = null;
+      }
+      return null;
+    }
+    return this.updateFrame(this.solo, soloSight, scene.soloSpots ?? scene.spots, scene.sightRadius, unlimited, outside);
   }
 }

@@ -75,4 +75,5 @@ export const hotkey = {
   'hotkey.closeDialog': 'Close dialog',
   'hotkey.navigateMenus': 'Navigate menus',
   'hotkey.lightingPeek': 'Hold to see what the players see',
+  'hotkey.tokenPeek': 'Hold to see what the selected token sees',
 } as const satisfies Record<string, Message>;

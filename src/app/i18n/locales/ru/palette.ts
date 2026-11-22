@@ -4,6 +4,8 @@ export const palette: Translation = {
   'palette.enterAlignment': 'Режим выравнивания',
   'palette.enterPlayerMode': 'Режим игрока',
   'palette.exitPlayerMode': 'Выйти из режима игрока',
+  'palette.soloView': 'Смотреть глазами выбранного токена',
+  'palette.soloViewExit': 'Перестать смотреть глазами токена',
   'palette.fogTool': 'Туман',
   'palette.footer.clear': 'очистить',
   'palette.footer.close': 'закрыть',

@@ -68,6 +68,7 @@ export const hotkey: Translation = {
   'hotkey.closeDialog': 'Закрыть диалог',
   'hotkey.navigateMenus': 'Навигация по меню',
   'hotkey.lightingPeek': 'Удерживайте, чтобы увидеть то, что видят игроки',
+  'hotkey.tokenPeek': 'Удерживайте, чтобы смотреть глазами выбранного токена',
   'hotkey.levelUp': 'Показать уровень выше',
   'hotkey.levelDown': 'Показать уровень ниже',
 };

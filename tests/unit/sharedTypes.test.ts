@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import ts from 'typescript';
+
+/** TypeScript names files with forward slashes whatever the platform's separator is. */
+const posix = (p: string): string => p.split(sep).join('/');
 
 it('allows DOM types but not Obsidian DOM extensions, even with library declarations', () => {
   const project = ts.readConfigFile(resolve('tsconfig.shared.json'), ts.sys.readFile);
@@ -18,7 +21,7 @@ it('allows DOM types but not Obsidian DOM extensions, even with library declarat
   `;
   const host = ts.createCompilerHost(options);
   const original = host.getSourceFile.bind(host);
-  host.getSourceFile = (name, language, onError, fresh) => name === file
+  host.getSourceFile = (name, language, onError, fresh) => posix(name) === posix(file)
     ? ts.createSourceFile(name, source, language, true)
     : original(name, language, onError, fresh);
   const program = ts.createProgram([file], options, host);

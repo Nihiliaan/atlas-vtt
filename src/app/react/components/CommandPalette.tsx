@@ -26,7 +26,7 @@ import {
   UserCheck,
   History,
   Layers,
-  Replace, Gauge, SunMoon } from 'lucide-react';
+  Replace, Gauge, SunMoon, ScanEye } from 'lucide-react';
 import { runInBackground } from '../../utils/backgroundTask';
 import { viewedLevelId } from '../../levels/sceneLevels';
 import { collectionIdOfPath } from '../../services/assetPaths';
@@ -115,6 +115,9 @@ export function CommandPalette({ isOpen, onClose, toolbarRef, onCustomizeToolbar
   const isPlayerWindowFrozen = useStore(playerWindowStore, (s) => s.isFrozen);
   const isPlayerMode = view?.isInPlayerMode?.() ?? false;
   const setPlayerMode = (mode: boolean): void => view?.setPlayerMode?.(mode);
+  const soloViewTokenId = useAtlasStore(state => state.soloViewTokenId);
+  const setSoloViewTokenId = useAtlasStore(state => state.setSoloViewTokenId);
+  const selectedIds = useAtlasStore(state => state.selectedIds);
 
   const widgetSettings = useAtlasStore(state => state.widgetSettings);
   const setWidgetSettings = useAtlasStore(state => state.setWidgetSettings);
@@ -386,6 +389,19 @@ export function CommandPalette({ isOpen, onClose, toolbarRef, onCustomizeToolbar
         void presentActiveTab(app, { openWindow: true });
         onClose();
       },
+    },
+    {
+      id: "toggle-solo-view",
+      icon: <ScanEye />,
+      label: soloViewTokenId !== null ? t('palette.soloViewExit') : t('palette.soloView'),
+      section: "mode",
+      action: () => {
+        if (soloViewTokenId !== null) setSoloViewTokenId(null);
+        else if (selectedIds.length === 1) setSoloViewTokenId(selectedIds[0]!);
+        onClose();
+      },
+      isToggle: true,
+      isActive: soloViewTokenId !== null,
     },
     // Settings
     {

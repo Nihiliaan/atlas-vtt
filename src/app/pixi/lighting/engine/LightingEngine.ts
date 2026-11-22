@@ -9,7 +9,7 @@ import { contextLost, glOf } from './gpu';
 import { createEngineWorld, type EngineWorld } from './engineWorld';
 import { ambientLift, darkLooks } from './senseDrawing';
 import { describeShaderFailures, failedEngineShaders } from './shaderCheck';
-import { SceneSightLayers } from './SceneSightLayers';
+import { SceneSightLayers, type SightFrameMode } from './SceneSightLayers';
 import type { EngineScene, SceneFrame } from './types';
 import type { Box } from '../../../vision/polygonBounds';
 
@@ -33,6 +33,14 @@ export interface BelowShown {
 }
 
 const NOTHING_BELOW: BelowShown = { pictures: NO_BELOW, dim: 1 };
+
+/**
+ * The composite's look for a frame mode: the solo preview draws as the players' picture, which its
+ * sight of one token alone already makes different.
+ */
+function compositeMode(mode: SightFrameMode): LightingMode {
+  return mode === 'gm' ? 'gm' : 'player';
+}
 
 /**
  * Scene lighting, independent of the store: world-space caches (`EngineWorld`: traced on the
@@ -61,7 +69,7 @@ export class LightingEngine {
   /** Where the composite runs beyond the world: the maps of the levels below seen through the openings. */
   private coverage: { width: number; height: number } | null = null;
   private readonly levelIndex: number;
-  private mode: LightingMode = 'gm';
+  private mode: SightFrameMode = 'gm';
   private view = { screenToWorld: new Matrix(), zoom: 1 };
   /** An off-screen render holds the composite on its own view (`renderFrame`). */
   private viewHeld = false;
@@ -205,13 +213,13 @@ export class LightingEngine {
     this.stop();
   }
 
-  setMode(mode: LightingMode): void {
+  setMode(mode: SightFrameMode): void {
     this.mode = mode;
     if (!this.viewHeld) this.attempt(() => this.applySightMode(mode));
   }
 
   /** The picture and its magical-darkness cutouts always use the same frame's sight. */
-  private applySightMode(mode: LightingMode): void {
+  private applySightMode(mode: SightFrameMode): void {
     const { scene, world, composite } = this;
     const frame = this.sightLayers.select(mode);
     if (!scene || !world || !composite || !frame) return;
@@ -219,7 +227,7 @@ export class LightingEngine {
     composite.setMaps(world.darknessMap(), world.zoneMap());
     composite.setAllSeen(frame.sight.all);
     composite.setDarkLooks(darkLooks(frame.sight, !!frame.spots?.length, scene));
-    composite.setMode(mode);
+    composite.setMode(compositeMode(mode));
   }
 
   setView(screenToWorld: Matrix, zoom: number): void {
@@ -404,7 +412,7 @@ export class LightingEngine {
       this.composite.setWorld(world);
     } else {
       this.composite = createCompositeFilter(world, this.explored);
-      this.composite.setMode(this.mode);
+      this.composite.setMode(compositeMode(this.mode));
       this.composite.setView(this.view.screenToWorld, this.view.zoom);
       this.composite.setLevelIndex(this.levelIndex);
       this.composite.setPixelRatio(this.pixelRatio());

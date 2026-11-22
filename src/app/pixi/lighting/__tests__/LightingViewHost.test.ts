@@ -25,6 +25,7 @@ function fakeView(sight: Sight = SEES_ALL): FakeView {
     current: true,
     isEnabled: () => true,
     currentSight: () => sight,
+    currentSoloSight: () => null,
     sightIsCurrent: () => view.current,
     lightReaches: () => [],
     ambientLight: () => ({ ambient: 1 }),

@@ -101,7 +101,7 @@ describe('built-in attribution', () => {
     const files = readdirSync(PRESETS).filter((file) => file.endsWith('.ts')).sort();
     expect(files).toEqual(Object.keys(SPDX).sort());
     for (const file of files) {
-      const [first] = readFileSync(join(PRESETS, file), 'utf8').split('\n');
+      const [first] = readFileSync(join(PRESETS, file), 'utf8').split(/\r?\n/);
       expect(first, file).toBe(`// SPDX-License-Identifier: ${SPDX[file] ?? ''}`);
     }
   });

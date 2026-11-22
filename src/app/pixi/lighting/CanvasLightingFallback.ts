@@ -1,5 +1,6 @@
 import { GM_SIGHT_POLICY, PLAYER_SIGHT_POLICY, sceneHasVision } from '../../vision/tokenSightPolicy';
 import { selectSight } from '../../vision/selectSight';
+import { soloPolicyFor, soloSightOf } from '../../vision/soloSight';
 import type { Viewport } from 'pixi-viewport';
 import type { SceneStore } from '../../lighting/shownTokens';
 import type { ViewAtlasState } from '../../storeFactory';
@@ -71,6 +72,10 @@ export class CanvasLightingFallback implements SceneLightingView {
   private readonly cache = new SightCache();
   private readonly sightTokens = new SightTokens();
   private sight: Sight = SEES_ALL;
+  /** The token whose perspective the GM previews, when the store asks for one the level shown has. */
+  private soloId: string | null = null;
+  /** What that token alone sees, or null while no preview shows. */
+  private solo: Sight | null = null;
   /** `sight` was worked out from the scene the store holds: not while lighting is off or the map has no bounds. */
   private sightBuilt = false;
   private readonly darknessReaches = new LightReaches();
@@ -82,13 +87,17 @@ export class CanvasLightingFallback implements SceneLightingView {
   private sealed: { drawn: ViewAtlasState['objects']['walls']; texel: number; walls: readonly WallSegment[] } | null = null;
   /** What the black is composed from; none while there is none to show. */
   private source: DarknessSource | null = null;
+  /** The same, for the solo preview: what the one token alone sees. */
+  private soloSource: DarknessSource | null = null;
+  /** The sight the mask was last composed from: a switch of pictures composes the other one. */
+  private drawnFrom: Sight | null = null;
   /** The view's openings, black for the players: the fallback draws no level below. */
   private closed: { inputs: readonly unknown[]; stack: LevelStack | null } = { inputs: [], stack: null };
   /** `source` changed since the black was composed. */
   private stale = false;
   private readonly playerView = new PlayerView((shown) => {
-    if (shown) this.drawDarkness();
-    this.mask.view.visible = shown;
+    this.mask.view.visible = shown || this.solo !== null;
+    this.drawDarkness();
   });
   private readonly unsubscribe: () => void;
 
@@ -104,6 +113,7 @@ export class CanvasLightingFallback implements SceneLightingView {
 
   isEnabled(): boolean { return this.deps.store.getState().lighting.enabled; }
   currentSight(): Sight { return this.sight; }
+  currentSoloSight(): Sight | null { return this.solo; }
   sightIsCurrent(): boolean { return !this.isEnabled() || this.sightBuilt; }
   lightReaches(): LightReach[] { return this.reaches; }
   ambientLight(): AmbientLight { return FULL_DAYLIGHT; }
@@ -132,7 +142,7 @@ export class CanvasLightingFallback implements SceneLightingView {
     const measurement = this.deps.measurement();
     const held = heldForSight(state);
     const hasVision = sceneHasVision(mapTokens(everyLevelObjects(state)));
-    const inputs = [state.lighting, mapTokens(levelObjects(state)), hasVision, levelObjects(state).walls, levelObjects(state).lights, state.grid, held, rules, bounds?.width, bounds?.height, measurement.unitDistance, state.levels, state.viewedLevel, everyLevelObjects(state).levelSurfaces, levelObjects(state).measures, measurement.coneAngle];
+    const inputs = [state.lighting, mapTokens(levelObjects(state)), hasVision, levelObjects(state).walls, levelObjects(state).lights, state.grid, held, rules, bounds?.width, bounds?.height, measurement.unitDistance, state.levels, state.viewedLevel, everyLevelObjects(state).levelSurfaces, levelObjects(state).measures, measurement.coneAngle, state.soloViewTokenId];
     if (inputs.every((input, i) => input === this.inputs[i]) && inputs.length === this.inputs.length) return;
     this.inputs = inputs;
     if (!state.lighting.enabled || !bounds) {
@@ -140,7 +150,10 @@ export class CanvasLightingFallback implements SceneLightingView {
       this.mask.clear();
       if (this.source) this.deps.requestRender?.();
       this.source = null;
+      this.soloSource = null;
+      this.drawnFrom = null;
       this.stale = false;
+      this.syncMask();
       return;
     }
     const scale = unitScaleOf(measurement, state.grid);
@@ -152,13 +165,41 @@ export class CanvasLightingFallback implements SceneLightingView {
     this.reaches = dark.length > 0 ? this.darknessReaches.sync(dark, walls) : NO_REACHES;
     const sources = sourcesInDarkness(sightSources(tokens, scale, bounds, rules, GM_SIGHT_POLICY), FULL_DAYLIGHT, this.reaches);
     this.cache.retain(new Set(sources.map(source => source.tokenId)));
-    const sight = selectSight(sceneSight(state.lighting, sources, walls, this.cache, { sceneHasVision: hasVision }), tokens, PLAYER_SIGHT_POLICY);
+    const gmSight = sceneSight(state.lighting, sources, walls, this.cache, { sceneHasVision: hasVision });
+    const sight = selectSight(gmSight, tokens, PLAYER_SIGHT_POLICY);
     // The same regions are the same sight: what was worked out from it (who is seen) stays good.
     if (!sameSight(sight, this.sight)) this.sight = sight;
     this.sightBuilt = true;
     const spots = seenSpots(this.sight, FULL_DAYLIGHT, this.reaches, mapTokens(levelObjects(state)), scale.cellSize, walls, perceptionOptions(rules, held));
-    this.setDarkness(bounds, spots, this.openings(state, bounds));
+    const closed = this.openings(state, bounds);
+    this.setDarkness(bounds, spots, closed);
+    // The GM's preview of one token's perspective: its own black, the players' aggregate untouched.
+    const asked = state.soloViewTokenId ?? null;
+    this.soloId = asked !== null && state.isGMView && tokens[asked] !== undefined ? asked : null;
+    this.solo = this.soloId === null ? null : soloSightOf(gmSight, tokens, this.soloId, rules);
+    this.setSoloDarkness(bounds, walls, held, rules, scale, closed);
+    this.syncMask();
     this.deps.onSightChange?.();
+  }
+
+  /** Notes what the preview's black is composed from; composed like the players' one, only while it shows. */
+  private setSoloDarkness(bounds: MapBounds, walls: readonly WallSegment[], held: ReturnType<typeof heldForSight>, rules: SightRules | undefined, scale: ReturnType<typeof unitScaleOf>, closed: LevelStack | null): void {
+    if (this.solo === null || this.soloId === null || this.solo === this.sight) {
+      this.soloSource = null;
+      return;
+    }
+    const spots = seenSpots(this.solo, FULL_DAYLIGHT, this.reaches, mapTokens(levelObjects(this.deps.store.getState())), scale.cellSize, walls, perceptionOptions(rules, held, soloPolicyFor(this.soloId)));
+    const source: DarknessSource = { sight: this.solo, reaches: this.reaches.map((reach) => reach.polygon), footprints: spots.map((spot) => spot.polygon), width: bounds.width, height: bounds.height, closed };
+    if (this.soloSource && sameSource(source, this.soloSource)) return;
+    this.soloSource = source;
+    this.stale = true;
+    this.deps.requestRender?.();
+  }
+
+  /** The black shows while a players' view or the solo preview asks for it, and is drawn anew when what it shows changed. */
+  private syncMask(): void {
+    this.mask.view.visible = this.playerView.visible || this.solo !== null;
+    if (this.mask.view.visible) this.drawDarkness();
   }
 
   /**
@@ -206,11 +247,15 @@ export class CanvasLightingFallback implements SceneLightingView {
    * Black over the map outside what a sense shows and outside each token seen without the map
    * around it; black again over each magical darkness outside those tokens and outside where a
    * sense that sees in magical darkness looks: a token it shows must not lie under the black.
+   * The solo preview's black is composed from its own source: a players' frame captured while
+   * the preview shows composes the players' aggregate, and the canvas gets its own back after.
    */
   private drawDarkness(): void {
-    if (!this.stale || !this.source) return;
+    const source = this.playerView.visible || this.soloSource === null ? this.source : this.soloSource;
+    if (!source || (!this.stale && this.drawnFrom === source.sight)) return;
     this.stale = false;
-    const { sight, reaches, footprints, width, height, closed } = this.source;
+    this.drawnFrom = source.sight;
+    const { sight, reaches, footprints, width, height, closed } = source;
     const seeing = sight.regions.filter((region) => showsMap(region.sense));
     const polygonsOf = (regions: readonly SightRegion[]): Polygon[] => regions.flatMap((region) => (region.polygon ? [region.polygon] : []));
     const piercing = seeing.filter((region) => perceivedLevel(region.sense, 'magical-dark') !== null);

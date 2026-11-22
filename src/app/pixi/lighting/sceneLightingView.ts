@@ -28,6 +28,13 @@ export interface SceneLightingView {
   renderForFrame<T>(frame: SceneFrame, render: () => T): T;
   currentSight(): Sight;
   /**
+   * The sight of the one token whose perspective the GM previews (`soloViewTokenId`), worked out
+   * the same way `currentSight` is; null while no such preview shows, or the previewed token is
+   * gone from the level shown. The preview draws on its own: the view presents it from the store
+   * it reads, and `currentSight` stays the players' aggregate.
+   */
+  currentSoloSight(): Sight | null;
+  /**
    * Whether `currentSight` is the sight of the scene the store holds: true while the scene is
    * unlit (sight hides nothing then), and once the view has worked out the sight of a lit one.
    * From a scene switch until the view has built the scene that arrives, it still holds the sight

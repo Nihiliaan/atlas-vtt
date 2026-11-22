@@ -28,7 +28,8 @@ const { createViewAtlasStore } = (await import(/* @vite-ignore */ STORE_FACTORY)
  * Settings change without a store write, so players must get them within the companion's poll.
  */
 
-const vendor = (file: string): string => fs.readFileSync(new URL(`../../../../src/app/${file}`, import.meta.url), 'utf8');
+// Source text is compared as the LF checkout CI has, whatever line endings the working tree carries.
+const vendor = (file: string): string => fs.readFileSync(new URL(`../../../../src/app/${file}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 
 /** Everything sent from `from` on, as text. */
 const sentSince = (table: ShareHarness, from: number): string => table.sent.slice(from).map(({ body }) => JSON.stringify(body)).join('\n');
