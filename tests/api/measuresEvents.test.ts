@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DragSeries, DrawSeries, MeasureSeries } from '../../src/api/measures';
+import { ignoreMeasure, isIgnoredMeasure, markForeignMeasure, markGrantedMeasure, markOwnerMeasure, mirrorCameBack } from '../../src/app/measure/mirrorMeasures';
+import { closeStaleMeasurePopover, mayEditMeasure, mayOpenMeasurePopover } from '../../src/app/pixi/measure/measurePopoverGuard';
 import type { KeptMeasure } from '../../src/app/measure/measureTypes';
 import type { Point } from '../../src/app/types/visionTypes';
 
@@ -46,8 +48,8 @@ describe('MeasureSeries — a view\'s own measurements, one tool call at a time'
     series.derive(null, [], (ev) => told.push(ev));
     expect(told).toEqual([
       { tool: 'measure', action: 'end', series: 1, x: 9, y: 9 },
-      { tool: 'measure', action: 'keep', series: 1, measure: { shape: 'circle', pts: [0, 0, 9, 9], free: true, color: '#00ff00', aura: { token: 'a1b2c3d4e5f6a7b8c9d0e1f2', reach: 12 } } },
-      { tool: 'measure', action: 'remove', series: 1 },
+      { tool: 'measure', action: 'keep', series: 1, measure: { shape: 'circle', pts: [0, 0, 9, 9], free: true, color: '#00ff00', id: 'm1', aura: { token: 'a1b2c3d4e5f6a7b8c9d0e1f2', reach: 12 } } },
+      { tool: 'measure', action: 'remove', series: 1, id: 'm1' },
     ]);
   });
 
@@ -115,7 +117,24 @@ describe('DrawSeries — a view\'s own drawing under way, one tool call at a tim
     series.derive(stroke(1, [at(0, 0), at(1, 1), at(2, 2)]), (ev) => told.push(ev));
     expect(told).toEqual([
       { tool: 'draw', action: 'start', series: 1, drawType: 'pen', look: { color: '#123456', width: 2 }, x: 0, y: 0 },
+      { tool: 'draw', action: 'move', series: 1, x: 1, y: 1 },
       { tool: 'draw', action: 'move', series: 1, x: 2, y: 2 },
+    ]);
+  });
+
+  it('a fixed-point shape emits move when its end point moves', () => {
+    const told: unknown[] = [];
+    const series = new DrawSeries();
+    const rect = (serial: number, x2: number, y2: number): { serial: number; drawings: never[]; made: boolean } => ({
+      serial, made: false,
+      drawings: [{ type: 'rectangle', points: [at(0, 0), at(x2, y2)], color: '#123456', width: 2, opacity: 1 }] as never,
+    });
+    series.derive(rect(1, 10, 10), (ev) => told.push(ev));
+    series.derive(rect(1, 30, 40), (ev) => told.push(ev));
+    expect(told).toEqual([
+      { tool: 'draw', action: 'start', series: 1, drawType: 'rectangle', look: { color: '#123456', width: 2 }, x: 0, y: 0 },
+      { tool: 'draw', action: 'move', series: 1, x: 10, y: 10 },
+      { tool: 'draw', action: 'move', series: 1, x: 30, y: 40 },
     ]);
   });
 
@@ -135,5 +154,42 @@ describe('DrawSeries — a view\'s own drawing under way, one tool call at a tim
       { type: 'pen', points: [at(1, 1)], color: '#123456', width: 2, opacity: 1 },
     ] as never, made: false }, (ev) => told.push(ev));
     expect(told).toEqual([]);
+  });
+});
+
+describe('Measure permissions & readonly ignore', () => {
+  it('allows opening popover for a read-only foreign mirror without closing it, while blocking edits', () => {
+    markForeignMeasure('m-ro');
+    let closed = false;
+    const state = {
+      objects: { measures: { 'm-ro': kept('m-ro') } } as never,
+      levels: [],
+      viewedLevel: undefined,
+      isGMView: false,
+      isMapLoading: false,
+      isPlayerView: true,
+      measurePopover: 'm-ro',
+      closeMeasurePopover: () => { closed = true; },
+    };
+    expect(mayOpenMeasurePopover(state, 'm-ro')).toBe(true);
+    expect(mayEditMeasure(state, 'm-ro')).toBe(false);
+    closeStaleMeasurePopover(state);
+    expect(closed).toBe(false);
+
+    markGrantedMeasure('m-rw');
+    markOwnerMeasure('m-own');
+    const state2 = {
+      ...state,
+      objects: { measures: { 'm-rw': kept('m-rw'), 'm-own': kept('m-own') } } as never,
+    };
+    expect(mayEditMeasure(state2, 'm-rw')).toBe(true);
+    expect(mayEditMeasure(state2, 'm-own')).toBe(true);
+  });
+
+  it('clears ignored mark when mirrorCameBack is called', () => {
+    ignoreMeasure('m-ign');
+    expect(isIgnoredMeasure('m-ign')).toBe(true);
+    mirrorCameBack('m-ign');
+    expect(isIgnoredMeasure('m-ign')).toBe(false);
   });
 });

@@ -7,6 +7,7 @@
  * the extension's objects. Writes are untracked: the remote store records no history anyway.
  */
 import type { StoreApi } from 'zustand';
+import { ackNetworkAnnotations, annotationTier, isIgnoredAnnotation, isPrivateToLocalAnnotation, syncIgnoredAnnotation } from '../annotations/mirrorAnnotations';
 import type { RemoteLightingInput, RemoteSceneInput } from '../../api/types/remoteViews';
 import { frozenCopy } from '../../api/frozen';
 import { sameValue } from '../utils/sameValue';
@@ -191,8 +192,31 @@ export class RemoteSceneApplier {
       if (key !== 'objects' && state[key] !== next[key]) Object.assign(update, { [key]: next[key] });
     }
     if (OBJECT_KINDS.some((kind) => state.objects[kind] !== next.objects[kind])) {
+      const mergedDrawings: Record<string, DrawingStroke> = {};
+      for (const [id, d] of Object.entries(next.objects.drawings)) {
+        if (annotationTier({ id, by: d.by ?? null, grants: d.grants }, true) === 'hidden') continue;
+        syncIgnoredAnnotation(id, d);
+        if (!isIgnoredAnnotation(id)) mergedDrawings[id] = d;
+      }
+      for (const [id, d] of Object.entries(state.objects.drawings)) {
+        if (!Object.hasOwn(mergedDrawings, id) && isPrivateToLocalAnnotation({ id, by: d.by ?? null, grants: d.grants }, true)) {
+          mergedDrawings[id] = d;
+        }
+      }
+      const mergedTexts: Record<string, TextElement> = {};
+      for (const [id, t] of Object.entries(next.objects.texts)) {
+        if (annotationTier({ id, by: t.by ?? null, grants: t.grants }, true) === 'hidden') continue;
+        syncIgnoredAnnotation(id, t);
+        if (!isIgnoredAnnotation(id)) mergedTexts[id] = t;
+      }
+      for (const [id, t] of Object.entries(state.objects.texts)) {
+        if (!Object.hasOwn(mergedTexts, id) && isPrivateToLocalAnnotation({ id, by: t.by ?? null, grants: t.grants }, true)) {
+          mergedTexts[id] = t;
+        }
+      }
+      ackNetworkAnnotations(this.store, mergedDrawings, mergedTexts);
       // Pins and sounds stay the store's own records; the lighting geometry comes with the scene that lights itself.
-      update.objects = { ...state.objects, tokens: next.objects.tokens, fog: next.objects.fog, texts: next.objects.texts, drawings: next.objects.drawings, walls: next.objects.walls, lights: next.objects.lights, lightZones: next.objects.lightZones ?? EMPTY_ZONES };
+      update.objects = { ...state.objects, tokens: next.objects.tokens, fog: next.objects.fog, texts: mergedTexts, drawings: mergedDrawings, walls: next.objects.walls, lights: next.objects.lights, lightZones: next.objects.lightZones ?? EMPTY_ZONES };
     }
     if (Object.keys(update).length === 0) return;
     runUntracked(this.store, () => this.store.setState(update));

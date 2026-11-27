@@ -6,6 +6,12 @@ import { t } from '../i18n';
 import { MENU_SEPARATOR, type ContextMenuEntry } from '../react/components/context-menu/AtlasContextMenu';
 import type { ViewAtlasState } from '../storeFactory';
 import { actionOf, PRIMARY_ORDER, WHOLE_SELECTION, type SelectionAction } from './selectionActions';
+import {
+  allAnnotationsOwner,
+  allAnnotationsReadOnly,
+  buildAnnotationPermissionMenu,
+  type AnnotationPermissionContext,
+} from './annotationPermissions';
 
 /** What the actions do to the scene. */
 export type AnnotationActionStore = Pick<ViewAtlasState, 'updateAnnotations' | 'orderAnnotations' | 'groupAnnotations' | 'ungroupAnnotations' | 'duplicateMapObjects' | 'deleteAnnotations'>;
@@ -19,11 +25,10 @@ export interface AnnotationActionExtras {
   readonly whole?: { readonly ids: readonly string[]; remove(): void } | undefined;
   /** Under a finger: what a keyboard does elsewhere. */
   readonly touch?: { copy(): void; paste(): void; readonly canPaste: boolean } | undefined;
-  /**
-   * Under a finger: the point of a line the menu was opened on, where the line can spare it. A
-   * keyboard removes it with Delete and a mouse with a double click; a finger has this row.
-   */
+  /** Under a finger: the point of a line the menu was opened on, where the line can spare it. */
   readonly point?: { remove(): void } | undefined;
+  /** v4: permission editing submenu & read-only ignore context. */
+  readonly permissions?: AnnotationPermissionContext | undefined;
 }
 
 const separator = (id: string): SelectionAction => ({ kind: 'row', id, row: MENU_SEPARATOR });
@@ -58,6 +63,18 @@ export function annotationActions(
   if (author !== null) {
     actions.push({ kind: 'run', id: 'author', enabled: false, label: t('draw.menu.drawnBy', { name: author }), icon: 'user', run: () => undefined }, separator('after-author'));
   }
+  const perms = extras.permissions;
+  if (perms && allAnnotationsReadOnly(selected, perms.isPlayerView)) {
+    actions.push({
+      kind: 'run',
+      id: 'ignore',
+      enabled: true,
+      label: t('measure.ignore'),
+      icon: 'eye-off',
+      run: () => perms.ignoreSelected(selected),
+    });
+    return actions;
+  }
   if (extras.point) {
     const { point } = extras;
     actions.push({ kind: 'run', id: 'remove-point', enabled: true, label: t('draw.menu.removePoint'), icon: 'circle-minus', run: () => point.remove() }, separator('after-point'));
@@ -70,13 +87,26 @@ export function annotationActions(
     });
   }
   if (styles.length > 0) actions.push(...styles.map((row, index) => actionOf(`style-${index}`, row)), separator('after-styles'));
-  actions.push(
-    {
+  const showPermissions = perms && allAnnotationsOwner(selected, perms.isPlayerView) && (!perms.isPlayerView || (perms.audience?.length ?? 0) > 0);
+  if (showPermissions) {
+    actions.push({
+      kind: 'choices',
+      id: 'permissions',
+      enabled: !locked,
+      label: t('measure.permissions'),
+      icon: hidden ? 'eye-off' : 'eye',
+      choices: () => buildAnnotationPermissionMenu(selected, store, perms),
+      ...(perms.subscribe && { follow: perms.subscribe }),
+    });
+  } else if (!perms) {
+    actions.push({
       kind: 'run', id: 'visibility', enabled: !locked,
       label: hidden ? t('draw.menu.show') : t('draw.menu.hide'),
       icon: hidden ? 'eye' : 'eye-off',
       run: () => store.updateAnnotations(ids, { hidden: hidden ? undefined : true }),
-    },
+    });
+  }
+  actions.push(
     {
       kind: 'run', id: 'layer', enabled: !locked,
       label: onMap ? t('draw.menu.above') : t('draw.onMap'),

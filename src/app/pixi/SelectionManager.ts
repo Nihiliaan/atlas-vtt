@@ -10,6 +10,8 @@ import { annotationList } from '../annotations/annotationList';
 import { annotationBounds } from '../annotations/annotationBounds';
 import { pressScope, type PressScope } from '../annotations/annotationPress';
 import type { Annotation } from '../annotations/annotationTypes';
+import { measureList } from '../measure/keptMeasures';
+import { mayOpenMeasurePopover } from './measure/measurePopoverGuard';
 import type { AnnotationEdit } from './annotations/AnnotationEdit';
 import { SelectionHighlights } from './selection/SelectionHighlights';
 import { measureTextView } from './textLayout';
@@ -44,13 +46,13 @@ function byId(list: readonly Annotation[]): Map<string, Annotation> {
 }
 
 /** What says whether a press on the empty map draws a marquee, and what it takes: the tool, and in the Draw tool its mode. */
-const marqueeScope = (state: Pick<ViewAtlasState, 'activeTool' | 'drawTool' | 'isPlayerView'>): PressScope =>
-  pressScope(state.activeTool, state.drawTool.mode);
+const marqueeScope = (state: Pick<ViewAtlasState, 'activeTool' | 'drawTool' | 'isPlayerView'>): PressScope | 'measure' =>
+  state.activeTool === 'measure' ? 'measure' : pressScope(state.activeTool, state.drawTool.mode);
 /** A marquee no larger than this, in screen pixels, was a tap. */
 const MARQUEE_TAP_PX = 4;
-/** A marquee is drawn with the move and select tools, and in the GM's Draw tool's Select mode, which takes what is drawn. */
-const drawsMarquee = (scope: PressScope, state: Pick<ViewAtlasState, 'activeTool' | 'isPlayerView'>): boolean =>
-  scope === 'move' || (scope === 'all' && state.activeTool === 'draw' && !state.isPlayerView);
+/** A marquee is drawn with the move and select tools, in the Draw tool's Select mode, and with Ctrl+drag in the Measure tool. */
+const drawsMarquee = (scope: PressScope | 'measure', state: Pick<ViewAtlasState, 'activeTool'>): boolean =>
+  scope === 'move' || (scope === 'all' && state.activeTool === 'draw') || scope === 'measure';
 
 export class SelectionManager {
   private viewport: Viewport;
@@ -195,7 +197,7 @@ export class SelectionManager {
 
     this._unsubscribeFromToolChanges = this.store.subscribe(
       marqueeScope,
-      (scope: PressScope) => {
+      (scope: PressScope | 'measure') => {
         // A marquee is drawn with the move and select tools
         if (drawsMarquee(scope, this.store.getState())) {
           // Switching between the two must not add the handlers a second time
@@ -228,8 +230,10 @@ export class SelectionManager {
   }
 
   private handleMarqueeStart(e: FederatedPointerEvent): void {
-    const scope = marqueeScope(this.store.getState());
-    if (!drawsMarquee(scope, this.store.getState())) return;
+    const state = this.store.getState();
+    const scope = marqueeScope(state);
+    if (!drawsMarquee(scope, state)) return;
+    if (scope === 'measure' && !(e.ctrlKey || e.metaKey)) return;
     
     // Only handle left mouse button (button 0) for marquee selection
     if (!isPrimaryPress(e)) return;
@@ -237,9 +241,9 @@ export class SelectionManager {
     // Skip if another handler already claimed this event (e.g. a token or pin click)
     if (isHandled(e)) return;
     
-    // Don't start marquee if clicking on a token (geometry-based fallback); the Draw tool takes no token
+    // Don't start marquee if clicking on a token (geometry-based fallback); the Draw and Measure tools take no token
     const worldPos = this.viewport.toWorld(e.global);
-    if (scope === 'all') {
+    if (scope === 'all' || scope === 'measure') {
       // Its marquee takes drawings and texts alone
     } else if (this.hitTestTokensProvider) {
       if (this.hitTestTokensProvider(worldPos.x, worldPos.y) != null) {
@@ -346,7 +350,31 @@ export class SelectionManager {
     // by a press, and the bar under them is theirs. In the Draw tool's Select mode it takes the
     // drawings and texts its box reaches instead, where they are what the mode works on, and no token.
     const state = this.store.getState();
-    if (scope === 'all' && state.activeTool === 'draw' && !state.isPlayerView) {
+    if (scope === 'measure') {
+      const ids: string[] = [];
+      for (const measure of measureList(levelObjects(state).measures)) {
+        if (!mayOpenMeasurePopover(state, measure.id) || measure.points.length === 0) continue;
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const p of measure.points) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+        if (Math.max(minX, box.x) <= Math.min(maxX, box.x + box.width)
+          && Math.max(minY, box.y) <= Math.min(maxY, box.y + box.height)) ids.push(measure.id);
+      }
+      this.marqueeGraphics?.clear();
+      this.selectionStart = null;
+      this.lassoPoints = [];
+      const merged = e.shiftKey ? [...new Set([...state.selectedMeasureIds, ...ids])] : ids;
+      state.setSelectedMeasures(merged);
+      return;
+    }
+    if (scope === 'all' && state.activeTool === 'draw') {
       const ids: string[] = [];
       for (const annotation of annotationList(levelObjects(state))) {
         const bounds = annotationBounds(annotation);

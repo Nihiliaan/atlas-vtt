@@ -1,3 +1,4 @@
+import { pickEquivalenceAnchor, snappedDragDelta } from '../../grid/gridDragSnap';
 import type { Point } from '../../types/visionTypes';
 import { snapWallCorner, type Grid } from './wallGridSnap';
 
@@ -11,16 +12,6 @@ import { snapWallCorner, type Grid } from './wallGridSnap';
  * points for the whole drag, and the walls follow at the translation that keeps it there. Alt
  * frees the drag of the grid.
  */
-
-/** The fractional part of a coordinate's half cell, as an integer bucket; the modulo wraps 1.0 back to 0, so float error at the boundary cannot split a class. */
-const BUCKETS = 1e9;
-
-function classKey(point: Point, grid: Grid): string {
-  const part = (u: number): number => Math.round((u - Math.floor(u)) * BUCKETS) % BUCKETS;
-  const fx = part((point.x - (grid.offsetX ?? 0)) / (grid.size / 2));
-  const fy = part((point.y - (grid.offsetY ?? 0)) / (grid.size / 2));
-  return `${fx},${fy}`;
-}
 
 /** How the walls follow the pointer: the translation to move them all by. */
 export interface WallDragSnap {
@@ -39,27 +30,11 @@ const FREE: WallDragSnap = {
  */
 export function wallDragSnap(endpoints: readonly Point[], grid: Grid | null): WallDragSnap {
   if (!grid) return FREE;
-  const counts = new Map<string, number>();
-  const anchors = new Map<string, Point>();
-  for (const point of endpoints) {
-    const key = classKey(point, grid);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-    if (!anchors.has(key)) anchors.set(key, point);
-  }
-  let key: string | null = null;
-  let best = 0;
-  for (const [candidate, count] of counts) {
-    if (count > best) {
-      key = candidate;
-      best = count;
-    }
-  }
-  const anchor = key !== null ? anchors.get(key) : null;
+  const anchor = pickEquivalenceAnchor(endpoints, grid);
   if (!anchor) return FREE;
   return {
     delta(pressed, pointer) {
-      const target = snapWallCorner(grid, { x: anchor.x + pointer.x - pressed.x, y: anchor.y + pointer.y - pressed.y });
-      return { x: target.x - anchor.x, y: target.y - anchor.y };
+      return snappedDragDelta(anchor, { x: pointer.x - pressed.x, y: pointer.y - pressed.y }, (world) => snapWallCorner(grid, world));
     },
   };
 }

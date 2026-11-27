@@ -6,6 +6,7 @@ import type { PresentationApi } from './presentation';
 import type { UiApi } from './ui';
 import type { RemoteViewsApi } from './remoteViews';
 import type { RulesApi } from './rules';
+import type { TableLogApi } from './tableLog';
 import type { TokensApi } from './tokens';
 import type { AtlasSettingKey, SettingsApi, StorageApi } from './settings';
 import type { ViewInfo, ViewsApi } from './views';
@@ -50,5 +51,6 @@ export interface AtlasExtension {
   readonly measures: MeasuresApi;
   /** Set only while this Atlas has the `remote-view` capability (`api.has('remote-view')`). */
   readonly remoteViews?: RemoteViewsApi;
+  readonly tableLog: TableLogApi;
   readonly ui: UiApi;
 }

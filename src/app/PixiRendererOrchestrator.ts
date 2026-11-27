@@ -95,6 +95,8 @@ import { MapController } from './MapController';
 import { imageWorldRect, NO_STRETCH, sameStretch, type MapStretch } from './grid/mapStretch';
 import { levelImageOnItsOwn, viewedImagePlacement } from './levels/levelAlignment';
 import { viewedLevelId } from './levels/sceneLevels';
+import { annotationList } from './annotations/annotationList';
+import { mayEditAnnotation } from './annotations/mirrorAnnotations';
 import { levelObjects } from './levels/levelObjects';
 import { watchMapVideoPlayback } from './pixi/mosaicCanvas/video/watchMapVideoPlayback';
 import type { LiquidLayer } from './pixi/liquids/LiquidLayer';
@@ -1355,19 +1357,27 @@ export class PixiRendererOrchestrator { // Renamed class
         return;
       }
 
-      // Delete selected tokens on Delete or Backspace key
-      if (!this.store.getState().isPlayerView && (matchesMapHotkey(e, 'delete', settings) || matchesMapHotkey(e, 'deleteAlt', settings))) {
+      // Delete selected tokens/annotations on Delete or Backspace key
+      if (matchesMapHotkey(e, 'delete', settings) || matchesMapHotkey(e, 'deleteAlt', settings)) {
         // The kept measurement under the pointer, and a line's point under it, go before anything selected does
         if (this.measureRenderer?.handles.handleDelete() || this.annotations?.selecting.handleDelete() || this.levelLinks?.handleDelete() || this.lighting?.handleDelete()) {
           e.preventDefault();
           return;
         }
 
-        const selectedIds = this.store.getState().selectedIds;
+        const state = this.store.getState();
+        const selectedIds = state.selectedIds;
         if (selectedIds.length > 0) {
-          // Prevent the default behavior (like browser back navigation for Backspace)
           e.preventDefault();
-          this.store.getState().deleteSelected();
+          if (!state.isPlayerView) {
+            state.deleteSelected();
+          } else {
+            const ids = new Set(selectedIds);
+            const editable = annotationList(levelObjects(state))
+              .filter((a) => ids.has(a.id) && !a.locked && mayEditAnnotation(a, true))
+              .map((a) => a.id);
+            if (editable.length > 0) state.deleteAnnotations(editable);
+          }
         }
       }
     };

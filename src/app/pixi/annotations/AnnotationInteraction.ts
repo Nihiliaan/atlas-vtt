@@ -5,6 +5,7 @@ import { selectionFrame, type Frame } from '../../annotations/annotationFrame';
 import { HANDLE_LOOK, handleAt, isGrip, type HandleRef } from '../../annotations/annotationHandles';
 import { annotationsAt } from '../../annotations/annotationHit';
 import { ownKind, takesOwn, takesPress, withGroups, type OwnKind } from '../../annotations/annotationPress';
+import { mayEditAnnotation } from '../../annotations/mirrorAnnotations';
 import type { Annotation, AnnotationPlace, TextAnnotation } from '../../annotations/annotationTypes';
 import { withPointRemoved } from '../../annotations/linePoints';
 import { beginHistoryTransaction, endHistoryTransaction } from '../../stores/history';
@@ -16,7 +17,8 @@ import type { AnnotationPointerHandlers } from './annotationPointer';
 import { readSelection, type SelectionRead } from './annotationSelection';
 import { DoubleClick } from './DoubleClick';
 import type { SelectingStore } from './drawToolState';
-import { switchApplies } from '../../types/toolSwitches';
+import type { DragSnapGrid } from '../../grid/gridDragSnap';
+import { placesFreely, switchApplies } from '../../types/toolSwitches';
 import { gripCursor } from './gripCursor';
 import { picksMore } from '../../annotations/selectMore';
 import { outlineOf, selectionPicture } from './selectionPicture';
@@ -38,6 +40,8 @@ export interface AnnotationInteractionDeps {
   snap(world: Point, free: boolean): Point;
   /** Where a stamp `footprint` wide that is dragged to `at` comes to lie: on its cell where the grid snaps, unless `free`. Unset: at `at`. */
   snapStamp?(at: Point, footprint: number, free: boolean): Point;
+  /** The grid used to group dragged annotation nodes into equivalence classes. */
+  snapGrid?(): DragSnapGrid | null;
   /** Opens a text for editing. */
   editText(text: TextAnnotation): void;
   /** Whether a text is being typed: its field stands where its frame would. */
@@ -45,8 +49,8 @@ export interface AnnotationInteractionDeps {
   /** The box of a text's words before its scale, and where its lines break at a width (null while its face is loading): what a side handle works with. */
   wordsBox(text: TextAnnotation): { readonly width: number; readonly height: number };
   breaksAt(text: TextAnnotation, width: number): number[] | null;
-  /** Leaves copies of the annotations `ids`, moved by (dx, dy), and selects them. */
-  copyMoved(ids: readonly string[], dx: number, dy: number): void;
+  /** Creates copies in place at `(0, 0)` and selects them, returning the newly created annotations. */
+  copyMoved(ids: readonly string[], dx: number, dy: number): Annotation[];
   /** Starts the drag of the selected tokens with the press `event`: a press on an annotation drags the tokens selected with it. */
   dragTokens(event: FederatedPointerEvent): void;
   /**
@@ -119,6 +123,8 @@ export class AnnotationInteraction {
       touched: () => deps.touched(),
       snap: (world, free) => deps.snap(world, free),
       snapStamp: (at, footprint, free) => deps.snapStamp?.(at, footprint, free) ?? at,
+      snapGrid: () => deps.snapGrid?.() ?? null,
+      turnsFreely: (held) => placesFreely(deps.store.getState(), deps.store.getState().activeTool === 'draw' ? 'drawSnap' : 'selectSnap', held),
       constrains: (held) => switchApplies(deps.store.getState(), 'drawConstrain', held),
       wordsBox: (text) => deps.wordsBox(text),
       breaksAt: (text, width) => deps.breaksAt(text, width),
@@ -197,7 +203,8 @@ export class AnnotationInteraction {
   turnAlong(ids: readonly string[]): AnnotationEdit | null {
     if (!this.works()) return null;
     const wanted = new Set(ids);
-    const annotations = this.read().list.filter((annotation) => wanted.has(annotation.id) && !annotation.locked);
+    const isPlayer = this.deps.store.getState().isPlayerView;
+    const annotations = this.read().list.filter((annotation) => wanted.has(annotation.id) && !annotation.locked && mayEditAnnotation(annotation, isPlayer));
     // A group of tokens turns in the store at every step, inside its own undo step: so do these.
     return annotations.length > 0 ? new AnnotationEdit(annotations, this.deps.layer, () => this.deps.touched(), (places) => this.deps.store.getState().placeAnnotations(places)) : null;
   }
@@ -232,9 +239,9 @@ export class AnnotationInteraction {
     return Math.abs(this.deps.viewport.scale.x) || 1;
   }
 
-  /** Whether annotations take the pointer at all: on the GM's view of the canvas, in a view that is no players' own, while no text is typed. */
+  /** Whether annotations take the pointer at all: on the GM's view of the canvas (or remote view), while no text is typed. */
   works(): boolean {
-    return this.deps.store.getState().isPlayerView !== true && this.deps.gmView() && !this.deps.typing();
+    return this.deps.gmView() && !this.deps.typing();
   }
 
   private read(): SelectionRead {
@@ -313,7 +320,7 @@ export class AnnotationInteraction {
     }
     // A click in place opens a text for typing: the first in Text mode (a locked one is only selected), the second of a
     // double click anywhere. Only the release in place opens it, so a drag from a text moves it, as it moves a stamp.
-    const opens = at.kind === 'text' && ((own === 'text' && !at.locked) || this.doubleClicks.pressed(at.id, event.global)) ? at : null;
+    const opens = at.kind === 'text' && mayEditAnnotation(at, state.isPlayerView) && ((own === 'text' && !at.locked) || this.doubleClicks.pressed(at.id, event.global)) ? at : null;
     // A group is selected as one, also from the mode that takes only one kind of it.
     const group = withGroups([at.id], read.list, own ? 'all' : read.scope);
     const selected = state.selectedIds.includes(at.id);
@@ -348,7 +355,11 @@ export class AnnotationInteraction {
       // Tokens dragged with them write as they go: both are one undo step, and the tokens' drag copies for both.
       ...(withTokens
         ? { withTokens: this.tokenSteps() }
-        : { copy: (dx: number, dy: number) => this.deps.copyMoved(movable.map(({ id }) => id), dx, dy) }),
+        : {
+          copy: (dx: number, dy: number) => this.deps.copyMoved(movable.map(({ id }) => id), dx, dy),
+          copySteps: this.tokenSteps(),
+          removeCopies: (ids: readonly string[]) => this.deps.store.getState().deleteAnnotations?.(ids),
+        }),
     });
   }
 

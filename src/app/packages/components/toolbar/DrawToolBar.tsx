@@ -16,22 +16,18 @@ import { shownTool } from "../../../measure/heldRuler"
 /** Why the bars take no choice now, or null: drawing is done in the GM's view, and the session view shows the players'. */
 function useLockedReason(): string | null {
   const isGMView = useAtlasStore((state) => state.isGMView)
+  const isPlayerView = useAtlasStore((state) => state.isPlayerView)
   const hotkeyLabel = useHotkeyLabels()
-  return isGMView ? null : t('draw.needsGmView', { key: hotkeyLabel('gmView') })
+  return isGMView || isPlayerView ? null : t('draw.needsGmView', { key: hotkeyLabel('gmView') })
 }
 
 /**
  * The Draw tool's bars above the main toolbar while the tool is chosen: its modes, from the
  * toolbar's left edge, with the menu of how points land (Snap, Constrain) at their end, and after
- * them the bar of the mode's tools. What every drawing has
- * (colour, size, players, layer) comes first in every mode that has them, so those four keep
- * their place when the mode changes. With drawings or texts selected the tools show their style
- * and change it; else they show what is drawn next. In the session view the bars stay and take
- * no choice (each button says why). Hidden in the players' view, which has no Draw tool, and
- * while the toolbar is arranged.
+ * them the bar of the mode's tools.
  */
 export function DrawToolBar(): React.ReactElement {
-  const shown = useAtlasStore((state) => shownTool(state) === 'draw' && !state.isPlayerView
+  const shown = useAtlasStore((state) => shownTool(state) === 'draw'
     && !state.isToolbarEditing && !state.isMapLoading)
   return <ToolOptionsBars shown={shown}><DrawBars /></ToolOptionsBars>
 }

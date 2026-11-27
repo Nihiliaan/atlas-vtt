@@ -22,15 +22,15 @@ import { placesFreely, type ToolSwitchState } from '../../types/toolSwitches';
 const POPOVER = '.atlas-measure-popover';
 
 type HandleState = MeasureEditState
-  & Pick<UISlice, 'measurePopover' | 'openMeasurePopover' | 'closeMeasurePopover'>
-  & Pick<MeasuresSlice, 'updateMeasure' | 'deleteMeasure'>
+  & Pick<UISlice, 'measurePopover' | 'selectedMeasureIds' | 'openMeasurePopover' | 'closeMeasurePopover'>
+  & Pick<MeasuresSlice, 'updateMeasure' | 'deleteMeasure' | 'deleteMeasures' | 'toggleMeasureSelection'>
   & ToolSwitchState;
 
 /** What the handles read of their view's state, and what they write: a measurement moved or deleted, and whose popover is open. */
 export type MeasureHandleStore = Pick<StoreApi<HandleState>, 'getState'>;
 
 /** What a press needs of the pointer event; PIXI reuses its event objects, so it is read at once. */
-type Press = Pick<FederatedPointerEvent, 'global'>;
+type Press = Pick<FederatedPointerEvent, 'global'> & { readonly ctrlKey?: boolean; readonly metaKey?: boolean };
 
 export interface MeasureHandleDeps {
   viewport: Viewport;
@@ -148,10 +148,19 @@ export class MeasureHandleInteraction {
     return true;
   }
 
-  /** Delete removes the measurement whose handle the pointer is over, else the one whose popover is open, in one undo step. */
+  /** Delete removes all selected editable measurements if multi-selected, else the hovered/open measurement, in one undo step. */
   handleDelete(): boolean {
     const state = this.deps.store.getState();
-    const id = (this.takesPointer() ? this.hovered?.id : null) ?? state.measurePopover;
+    const selected = state.selectedMeasureIds ?? [];
+    if (selected.length > 1) {
+      const editable = selected.filter((id) => mayEditMeasure(state, id));
+      if (editable.length === 0) return false;
+      this.cancel();
+      this.setHovered(null);
+      state.deleteMeasures(editable);
+      return true;
+    }
+    const id = (this.takesPointer() ? this.hovered?.id : null) ?? state.measurePopover ?? selected[0] ?? null;
     if (!id || !mayEditMeasure(state, id)) return false;
     this.cancel();
     this.setHovered(null);
@@ -167,8 +176,10 @@ export class MeasureHandleInteraction {
     closeStaleMeasurePopover(state);
     if (this.gesture && !mayEditMeasure(state, this.gesture.id)) this.gesture.end(false, true);
     // Both may have written to the store: what is open is read as it is now.
-    const open = this.deps.store.getState().measurePopover ?? null;
-    this.handles.setSelected(open);
+    const current = this.deps.store.getState();
+    const open = current.measurePopover ?? null;
+    const selected = current.selectedMeasureIds ?? [];
+    this.handles.setSelected(selected.length > 0 ? selected : open);
     this.presses.hear(open ? this.canvas.ownerDocument : null);
   }
 
@@ -222,14 +233,17 @@ export class MeasureHandleInteraction {
    */
   private press(handle: MeasureHandleRef, event: Press): void {
     const { id, part } = handle;
+    const multiKey = event.ctrlKey === true || event.metaKey === true;
     const { viewport, store, snapGrid } = this.deps;
     const { handles } = this;
-    const measure = keptMeasure(store.getState(), id);
+    const state = store.getState();
+    const measure = keptMeasure(state, id);
     if (!measure) return;
+    const editable = mayEditMeasure(state, id);
     const start = { x: event.global.x, y: event.global.y };
     const grabbed = viewport.toWorld(start.x, start.y);
-    const turnFrom = part === 'turn' ? measureTurnHandlePoint(measure, viewport.scale.x) : null;
-    const drag = handleDrag(measure, part, snapGrid, this.deps.aura?.(measure) ?? null, turnFrom);
+    const turnFrom = editable && part === 'turn' ? measureTurnHandlePoint(measure, viewport.scale.x) : null;
+    const drag = editable ? handleDrag(measure, part, snapGrid, this.deps.aura?.(measure) ?? null, turnFrom) : null;
     let placed: MeasureChanges | null = drag?.restore ?? null;
     let moved = false;
     let dragging = false;
@@ -263,7 +277,8 @@ export class MeasureHandleInteraction {
             if (keptMeasure(store.getState(), id)) store.getState().updateMeasure(id, drag.restore);
           });
         } else if (commit && !moved) {
-          store.getState().openMeasurePopover(id);
+          if (multiKey) store.getState().toggleMeasureSelection(id);
+          else store.getState().openMeasurePopover(id);
         }
       },
     });

@@ -87,7 +87,7 @@ export class MeasureHandles {
   private theme: CanvasBadgeTheme;
   private hovered: MeasureHandleRef | null = null;
   private dragging: MeasureHandleRef | null = null;
-  private selected: string | null = null;
+  private selected: ReadonlySet<string> = new Set();
 
   /** Added to `parent` after the measurements' labels, so the handles stand above them. */
   constructor(
@@ -125,10 +125,11 @@ export class MeasureHandles {
     this.sync();
   }
 
-  /** The measurement whose popover is open. */
-  setSelected(id: string | null): void {
-    if (this.selected === id) return;
-    this.selected = id;
+  /** The measurement(s) whose popover is open or that are multi-selected. */
+  setSelected(ids: readonly string[] | string | null): void {
+    const next = new Set(typeof ids === 'string' ? [ids] : ids ?? []);
+    if (next.size === this.selected.size && [...next].every((id) => this.selected.has(id))) return;
+    this.selected = next;
     this.sync();
   }
 
@@ -176,7 +177,7 @@ export class MeasureHandles {
     for (const measure of this.list) {
       const at = places.get(measure.id);
       if (!at) continue;
-      const state = { hovered: partOf(this.hovered, measure.id), selected: this.selected === measure.id, dragging: partOf(this.dragging, measure.id) };
+      const state = { hovered: partOf(this.hovered, measure.id), selected: this.selected.has(measure.id), dragging: partOf(this.dragging, measure.id) };
       const look = measureHandleLook(measure, state, this.theme);
       const known = this.handles.get(measure.id);
       const handle = known ?? this.create(measure, look);

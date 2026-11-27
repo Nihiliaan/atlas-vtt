@@ -90,7 +90,21 @@ export interface KeptMeasure extends Measurement, OnOneLevel {
   light?: LightEmission;
   /** The look an area is drawn with, in its own colour; unset, the plain wash. */
   effect?: MeasureEffect;
+  /**
+   * v4: who besides its maker and the GM may do what with this measurement, by session id. A
+   * session named here sees it at the tier given (`hidden`: not at all; `visible`: read-only;
+   * `write`: theirs to edit); one not named sees it read-only. The maker and the GM always have
+   * everything. Kept whole by the events that carry the measurement, so every client's mirror
+   * knows the same table.
+   */
+  grants?: Record<string, MeasureGrant>;
 }
+
+/** The GM's reserved id in `KeptMeasure.grants` and player-side `measureAudience`. */
+export const GM_AUDIENCE_ID = 'gm';
+
+/** What a session may do with an entity it can see (v4): nothing (`hidden`), look (`visible`), look and edit (`write`), or own and grant (`owner`). */
+export type MeasureGrant = 'hidden' | 'visible' | 'write' | 'owner';
 
 /** A token's place (world pixels, its centre) and rotation (degrees, clockwise) that a grouped measurement was written at. */
 export interface MeasureAnchor {
@@ -105,7 +119,7 @@ export type KeptAura = KeptMeasure & { shape: 'circle'; follows: string; aura: n
 /** A kept measurement of any shape grouped with a token: it moves and turns with it. */
 export type KeptFollower = KeptMeasure & { follows: string; anchor: MeasureAnchor };
 
-export type MeasureInput = Omit<KeptMeasure, 'id' | 'kind'>;
+export type MeasureInput = Omit<KeptMeasure, 'id' | 'kind'> & { id?: string };
 
 /** Changes to a kept measurement: a field given as undefined is removed. */
 export type MeasureChanges = { [Field in keyof MeasureInput]?: MeasureInput[Field] | undefined };

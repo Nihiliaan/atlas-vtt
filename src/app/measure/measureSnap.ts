@@ -45,18 +45,20 @@ export function snapAreaOrigin(grid: GridGeometry | null, point: Point, free = f
   return nearest;
 }
 
+const AREA_ANGLE_STEP = Math.PI / 12;
+
 /**
- * An area's end: where the pointer points, at a whole number of cells from the origin and at least
- * one. The size snaps, not the pointer to a cell, so an area of four cells is four cells long in
- * every direction. A pointer on the origin gives no direction and stays there.
+ * An area's end: where the pointer points, snapped to 15-degree steps and a whole number of cells
+ * from the origin (at least one). A pointer on the origin gives no direction and stays there.
  */
 export function snapAreaEnd(grid: GridGeometry | null, origin: Point, pointer: Point, free = false): Point {
   const x = pointer.x - origin.x;
   const y = pointer.y - origin.y;
   const length = Math.hypot(x, y);
   if (!snaps(grid, free) || !(length > 0)) return { x: pointer.x, y: pointer.y };
-  const scale = (Math.max(1, Math.round(length / grid.size)) * grid.size) / length;
-  return { x: origin.x + x * scale, y: origin.y + y * scale };
+  const angle = Math.round(Math.atan2(y, x) / AREA_ANGLE_STEP) * AREA_ANGLE_STEP;
+  const snappedLength = Math.max(1, Math.round(length / grid.size)) * grid.size;
+  return { x: origin.x + Math.cos(angle) * snappedLength, y: origin.y + Math.sin(angle) * snappedLength };
 }
 
 /**

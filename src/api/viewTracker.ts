@@ -8,6 +8,7 @@ import { isLoaded, viewInfo } from './viewInfo';
 /** What the API reads of an open Atlas map view (`AtlasView` provides it). */
 export interface TrackedMapView {
   readonly viewId: string;
+  readonly containerEl?: HTMLElement;
   readonly atlasStore: ViewAtlasStore;
   readonly tabMetaStore: TabMetaStore;
   getViewType(): string;

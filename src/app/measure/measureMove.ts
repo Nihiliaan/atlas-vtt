@@ -34,17 +34,24 @@ export function areaResizedBy(points: readonly Point[], by: Point, grid: GridGeo
   return [{ x: origin.x, y: origin.y }, sized ? moved : { x: end.x, y: end.y }];
 }
 
+const TURN_SNAP_RADIANS = Math.PI / 12;
+
 /**
  * `points` turned about the first point, by the angle the handle at `from` sweeps about it when it
- * moves by `by`. Every distance between the points stays, so nothing is resized. Never snapped: the turn is as smooth as the pointer. A turn that would put the
+ * moves by `by`. Every distance between the points stays, so nothing is resized. Snaps the
+ * resulting orientation to 15-degree steps unless `free` is true. A turn that would put the
  * handle on the pivot has no angle, and leaves the points as they were.
  */
-export function measureTurnedBy(points: readonly Point[], from: Point, by: Point): Point[] {
+export function measureTurnedBy(points: readonly Point[], from: Point, by: Point, free = true): Point[] {
   const pivot = points[0];
   if (!pivot) return [];
   const to = { x: from.x + by.x, y: from.y + by.y };
   if (Math.hypot(from.x - pivot.x, from.y - pivot.y) === 0 || Math.hypot(to.x - pivot.x, to.y - pivot.y) === 0) return points.map(({ x, y }) => ({ x, y }));
-  const angle = Math.atan2(to.y - pivot.y, to.x - pivot.x) - Math.atan2(from.y - pivot.y, from.x - pivot.x);
+  const raw = Math.atan2(to.y - pivot.y, to.x - pivot.x) - Math.atan2(from.y - pivot.y, from.x - pivot.x);
+  const ref = points[1];
+  const angle = !free && ref
+    ? Math.round((Math.atan2(ref.y - pivot.y, ref.x - pivot.x) + raw) / TURN_SNAP_RADIANS) * TURN_SNAP_RADIANS - Math.atan2(ref.y - pivot.y, ref.x - pivot.x)
+    : raw;
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   return points.map(({ x, y }, index) => {

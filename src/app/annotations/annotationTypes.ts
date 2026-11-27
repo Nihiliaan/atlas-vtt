@@ -5,6 +5,7 @@
  * below. Pure types and limits, shared with whatever draws or sends them.
  */
 
+import type { MeasureGrant } from '../measure/measureTypes';
 import type { DrawingStroke, TextElement } from '../types';
 import type { Point } from '../types/visionTypes';
 
@@ -70,6 +71,8 @@ interface ReadAnnotation {
   readonly group: string | null;
   /** The online player who made it; null is the GM. */
   readonly by: string | null;
+  /** v4: per-session permission tiers (`hidden`/`visible`/`write`/`owner`). */
+  readonly grants?: Readonly<Record<string, MeasureGrant>>;
   /** The level it stands on, as the record names it; unset is the first. */
   readonly level: string | undefined;
 }
@@ -182,11 +185,11 @@ export type AnnotationPlace = Pick<AnnotationChanges, 'points' | 'anchors' | 'ho
 /** The fields of a drawing and of a text that the store's changes write; anything else in a change is passed over. */
 export const DRAWING_FIELDS: readonly (keyof DrawingChanges)[] = [
   'type', 'points', 'color', 'width', 'opacity', 'icon', 'fill', 'holes', 'dash', 'ends', 'anchors', 'rotation',
-  'hidden', 'layer', 'locked', 'order', 'group',
+  'hidden', 'layer', 'locked', 'order', 'group', 'grants',
 ];
 export const TEXT_FIELDS: readonly (keyof TextChanges)[] = [
   'x', 'y', 'text', 'fontSize', 'fontFamily', 'color', 'backgroundColor', 'padding', 'borderRadius', 'opacity', 'width', 'height',
-  'align', 'bold', 'italic', 'rotation', 'scale', 'outline', 'breaks', 'hidden', 'layer', 'locked', 'order', 'group',
+  'align', 'bold', 'italic', 'rotation', 'scale', 'outline', 'breaks', 'hidden', 'layer', 'locked', 'order', 'group', 'grants',
 ];
 /** The fields of a text that a change to annotations of either kind writes: all but the two that are a drawing's there. */
 export const TEXT_FIELDS_BESIDE_DRAWINGS: readonly (keyof TextChanges)[] = TEXT_FIELDS.filter((field) => field !== 'width' && field !== 'opacity');

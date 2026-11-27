@@ -18,8 +18,14 @@ export interface WireMeasure {
   /** Set on an area that walls do not stop; any other is cut by the walls its reader knows of. */
   readonly free?: true;
   readonly color?: string;
+  /** The look an area's body is drawn with (what only the GM's kept ones have). */
   readonly effect?: 'fire' | 'frost' | 'lightning' | 'mist' | 'radiance' | 'shadow';
+  /** The token a circle follows (an aura); its reader draws it around that token where it is drawn. */
   readonly aura?: { readonly token: string; readonly reach: number };
+  /** v4: who besides its maker and the GM may do what (`hidden`/`visible`/`write`/`owner`, by session id); unnamed sessions read. */
+  readonly grants?: Readonly<Record<string, 'hidden' | 'visible' | 'write' | 'owner'>>;
+  /** v4: the authoritative entity's id, told by the GM's broadcasts — how every client's mirror knows which entity a call names. */
+  readonly id?: string;
   /** Who made the kept measurement: the sender's session id, or the GM's own name for itself. */
   readonly by?: string;
 }
@@ -67,7 +73,7 @@ export type ToolEvent =
   | { tool: 'measure'; action: 'waypoint'; series: number; x: number; y: number }
   | { tool: 'measure'; action: 'end'; series: number; x: number; y: number }
   | { tool: 'measure'; action: 'keep'; series: number; measure: WireMeasure }
-  | { tool: 'measure'; action: 'remove'; series: number }
+  | { tool: 'measure'; action: 'remove'; series: number; id?: string }
   | { tool: 'drag'; action: 'start'; series: number; token: string; cells: number; snaps: boolean; x: number; y: number }
   | { tool: 'drag'; action: 'move'; series: number; x: number; y: number }
   | { tool: 'drag'; action: 'waypoint'; series: number; x: number; y: number }
@@ -76,7 +82,10 @@ export type ToolEvent =
   | { tool: 'draw'; action: 'move'; series: number; x: number; y: number }
   | { tool: 'draw'; action: 'end'; series: number; x: number; y: number }
   /** The sender fixed a drawing: the GM makes it a scene fact (the sender's side never creates the entity). */
-  | { tool: 'draw'; action: 'keep'; series: number; drawing: WireDrawing }
+  | { tool: 'draw'; action: 'keep'; series: number; drawing: WireDrawing & { readonly id?: string; readonly grants?: Readonly<Record<string, 'hidden' | 'visible' | 'write' | 'owner'>> } }
+  | { tool: 'draw'; action: 'keep-text'; series: number; text: Record<string, unknown> }
+  | { tool: 'draw'; action: 'update'; series: number; ids: readonly string[]; changes: Record<string, unknown>; places?: Readonly<Record<string, Record<string, unknown>>> }
+  | { tool: 'draw'; action: 'remove'; series: number; ids: readonly string[] }
   /** The sender's everything goes: told when they leave, or the scene they were on is left. */
   | { action: 'clear' };
 
@@ -103,7 +112,7 @@ export interface MeasuresApi {
    * Events are absorbed as they come; `color` is the sender's colour, used where the event names
    * none. An event whose series never started here is dropped.
    */
-  apply(viewId: ViewId, sender: string, color: string | undefined, ev: ToolEvent): void;
+  apply(viewId: ViewId, sender: string, color: string | undefined, ev: ToolEvent, tier?: 'owner' | 'write' | 'visible'): void;
   /** The scene the view shows is another: every open series of the old one is let go; what was kept stays. */
   interrupt(viewId: ViewId): void;
   /** Says the view's own tool calls as they stand now, through the `onLocal` listeners — a reader that lost events asks for this. */
@@ -116,6 +125,8 @@ export interface MeasuresApi {
   create(viewId: ViewId, by: string, measure: WireMeasure, colorFallback?: string): string | null;
   /** Updates the view's kept measurement `id` to `measure` whole: what an editor's change is on the authoritative view. */
   updateById(viewId: ViewId, id: string, measure: WireMeasure, colorFallback?: string): void;
+  /** v4: says who is at the table of `viewId`, by session id and name — the audience a kept measurement's permission editor grants tiers to. Fed by the session's roster. */
+  setAudience(viewId: ViewId, audience: ReadonlyArray<{ readonly id: string; readonly name: string }>, selfId?: string): void;
   /** The id of the view's kept measurement that `by` made with exactly this shape and points, or
    * null: how a re-told keep after the sender's renumbering (a reload of Atlas) finds its entity
    * instead of making a second one. */
@@ -127,5 +138,8 @@ export interface MeasuresApi {
    * drawing becomes on the GM's view (the player's side never creates the entity). Returns its
    * id, or null where it cannot be made.
    */
-  createDrawing(viewId: ViewId, by: string, drawing: WireDrawing): string | null;
+  createDrawing(viewId: ViewId, by: string, drawing: WireDrawing & { readonly id?: string; readonly grants?: Readonly<Record<string, 'hidden' | 'visible' | 'write' | 'owner'>> }): string | null;
+  createText?(viewId: ViewId, by: string, text: Record<string, unknown>): string | null;
+  updateAnnotations?(viewId: ViewId, by: string, ids: readonly string[], changes: Record<string, unknown>, places?: Readonly<Record<string, Record<string, unknown>>>): void;
+  removeAnnotations?(viewId: ViewId, by: string, ids: readonly string[]): void;
 }

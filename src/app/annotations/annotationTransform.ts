@@ -78,12 +78,13 @@ export function growthOf(transform: Transform): number {
   return Math.sqrt(Math.abs(transform.a * transform.d - transform.b * transform.c));
 }
 
-/** How far the pointer turned about `centre` from `from` to `to`, degrees in (-180, 180]; in whole steps of `TURN_STEP` where `stepped`. */
-export function turnBetween(centre: Point, from: Point, to: Point, stepped: boolean): number {
+/** How far the pointer turned about `centre` from `from` to `to`, degrees in (-180, 180]; in whole steps of `TURN_STEP` where `stepped` (snapping `baseRotation + degrees` to multiples of `TURN_STEP`). */
+export function turnBetween(centre: Point, from: Point, to: Point, stepped: boolean, baseRotation = 0): number {
   const start = Math.atan2(from.y - centre.y, from.x - centre.x);
   const now = Math.atan2(to.y - centre.y, to.x - centre.x);
   let degrees = (((now - start) * 180) / Math.PI) % 360;
-  if (stepped) degrees = Math.round(degrees / TURN_STEP) * TURN_STEP;
+  if (stepped) degrees = Math.round((baseRotation + degrees) / TURN_STEP) * TURN_STEP - baseRotation;
+  degrees = ((degrees % 360) + 360) % 360;
   if (degrees > 180) degrees -= 360;
   else if (degrees <= -180) degrees += 360;
   return degrees || 0;

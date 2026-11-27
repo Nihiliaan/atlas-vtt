@@ -88,6 +88,7 @@ export function createInitialUIState(drawTool: DrawToolChoices = DEFAULT_DRAW_TO
   | 'levelLinkPopover'
   | 'levelSurfacePopover'
   | 'measurePopover'
+  | 'selectedMeasureIds'
   | 'measureTool'
   | 'drawTool'
   | 'fogTool'
@@ -121,6 +122,7 @@ export function createInitialUIState(drawTool: DrawToolChoices = DEFAULT_DRAW_TO
     levelLinkPopover: null,
     levelSurfacePopover: null,
     measurePopover: null,
+    selectedMeasureIds: [],
     measureTool: DEFAULT_MEASURE_TOOL,
     drawTool,
     fogTool: DEFAULT_FOG_TOOL,
@@ -234,6 +236,7 @@ export function createUIActions(
     closeLightPopover: () => set((draft) => { draft.lightPopover = null; }),
     openMeasurePopover: (measureId) => set((draft) => {
       draft.measurePopover = measureId;
+      if (!draft.selectedMeasureIds.includes(measureId)) draft.selectedMeasureIds = [measureId];
       draft.lightPopover = null;
       draft.lightZonePopover = null;
     }),

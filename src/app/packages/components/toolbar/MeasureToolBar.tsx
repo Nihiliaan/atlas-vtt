@@ -6,7 +6,9 @@ import { levelObjects } from "../../../levels/levelObjects"
 import { hasLevels } from "../../../levels/sceneLevels"
 import { measureList } from "../../../measure/keptMeasures"
 import { colourWithEffect } from "../../../measure/measureLights"
-import { DEFAULT_MEASURE_TOOL } from "../../../measure/measureTypes"
+import { DEFAULT_MEASURE_TOOL, type KeptMeasure } from "../../../measure/measureTypes"
+import { mirrorTier } from "../../../measure/mirrorMeasures"
+import { computeNonOwnerVisibilityChange, nonOwnerVisibilityChecked } from "../../../permissions/entityPermissions"
 import { useAtlasStore } from "../../../react/ViewStoreContext"
 import { DropdownMenu } from "../primitives/DropdownMenu"
 import { DropdownSwatchGrid } from "../primitives/DropdownSwatchGrid"
@@ -49,18 +51,31 @@ function MeasureBars({ playerView }: MeasureToolBarProps): React.ReactElement {
         <ChoiceButtons kind="mode" locked={null} choices={playerView ? PLAYER_MEASURE_MODES : MEASURE_MODES} value={measureModeChoice(mode).value} unavailable={unavailable}
           onChange={(value) => setMeasureTool({ mode: value })} />
       </div>
-      {!playerView && <MeasurementChoices />}
+      <MeasurementChoices playerView={playerView} />
     </TooltipProvider>
   )
 }
 
 /** Keep, Players, the look and Clear: the same four in every mode. */
-function MeasurementChoices(): React.ReactElement {
+function MeasurementChoices({ playerView }: { playerView: boolean }): React.ReactElement {
   const keep = useAtlasStore((state) => state.measureTool.keep)
   const players = useAtlasStore((state) => state.measureTool.players)
   const setMeasureTool = useAtlasStore((state) => state.setMeasureTool)
   const clearMeasures = useAtlasStore((state) => state.clearMeasures)
+  const updateMeasures = useAtlasStore((state) => state.updateMeasures)
+  const selectedMeasureIds = useAtlasStore((state) => state.selectedMeasureIds)
+  const measuresRecord = useAtlasStore((state) => levelObjects(state).measures)
+  const measureAudience = useAtlasStore((state) => state.measureAudience)
+  const isPlayerView = useAtlasStore((state) => state.isPlayerView === true)
   const anyKept = useAtlasStore((state) => measureList(levelObjects(state).measures).length > 0)
+  const ownedSelected = selectedMeasureIds
+    .map((id) => measuresRecord?.[id])
+    .filter((m): m is KeptMeasure => m !== undefined && (!isPlayerView || mirrorTier(m.id) === 'mine' || mirrorTier(m.id) === 'owner'))
+  const hasSelection = selectedMeasureIds.length > 0
+  const showPlayersButton = !hasSelection || ownedSelected.length > 0
+  const playersChecked = hasSelection
+    ? nonOwnerVisibilityChecked(ownedSelected, measureAudience ?? [], isPlayerView)
+    : players
   const levelled = useAtlasStore((state) => hasLevels(state.levels))
   const hotkeyLabel = useHotkeyLabels()
   // A scene without levels has no level to name.
@@ -78,23 +93,34 @@ function MeasurementChoices(): React.ReactElement {
         onClick={() => setMeasureTool({ keep: !keep })}
         className={TOOL_BAR_CHOICE_CLASS}
       />
-      <ToolButton
-        icon={players ? Eye : EyeOff}
-        label={t('toolbar.measurePlayers')}
-        isActive={players}
-        pressed={players}
-        onClick={() => setMeasureTool({ players: !players })}
-        className={TOOL_BAR_CHOICE_CLASS}
-      />
+      {showPlayersButton && (
+        <ToolButton
+          icon={playersChecked ? Eye : EyeOff}
+          label={t('draw.menu.nonOwnerVisible')}
+          isActive={playersChecked}
+          pressed={playersChecked}
+          onClick={() => {
+            if (hasSelection) {
+              const rows = measureAudience ?? []
+              updateMeasures(ownedSelected.map((m) => ({ id: m.id, changes: computeNonOwnerVisibilityChange(m, !playersChecked, rows, isPlayerView) })))
+            } else {
+              setMeasureTool({ players: !players })
+            }
+          }}
+          className={TOOL_BAR_CHOICE_CLASS}
+        />
+      )}
       <MeasureLook />
-      <ToolButton
-        icon={Trash2}
-        label={t('toolbar.measureClear')}
-        subtitle={anyKept ? clearTip : nothingKept}
-        isActive={false}
-        disabled={!anyKept}
-        onClick={clearMeasures}
-      />
+      {!playerView && (
+        <ToolButton
+          icon={Trash2}
+          label={t('toolbar.measureClear')}
+          subtitle={anyKept ? clearTip : nothingKept}
+          isActive={false}
+          disabled={!anyKept}
+          onClick={clearMeasures}
+        />
+      )}
     </div>
   )
 }

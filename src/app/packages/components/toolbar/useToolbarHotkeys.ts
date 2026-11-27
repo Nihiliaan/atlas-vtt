@@ -98,17 +98,17 @@ export function useToolbarHotkeys(viewId: string | undefined, isPlayerView: bool
       if (state.activeTool === "measure") state.setMeasureTool({ keep: !state.measureTool.keep })
     }),
     // The tool keeps its mode while another tool is in use; pressed again while drawing, the key steps to the next mode.
-    draw: dmOnly(() => {
+    draw: () => {
       const state = store.getState()
       if (state.activeTool !== "draw") selectTool("draw")
-      else if (state.isGMView) state.setDrawTool({ mode: nextDrawMode(state.drawTool.mode, state.grid) })
-    }),
+      else if (state.isGMView || state.isPlayerView) state.setDrawTool({ mode: nextDrawMode(state.drawTool.mode, state.grid) })
+    },
     // The Draw tool's eraser while that tool is in use, and from it back to the mode before; else the fog's.
-    erase: dmOnly(() => {
+    erase: () => {
       const state = store.getState()
       if (state.activeTool !== "draw") selectTool("eraser")
-      else if (state.isGMView) state.setDrawTool({ mode: eraserOrBack(state.drawTool.mode, drawnWith.current, state.grid) })
-    }),
+      else if (state.isGMView || state.isPlayerView) state.setDrawTool({ mode: eraserOrBack(state.drawTool.mode, drawnWith.current, state.grid) })
+    },
     drawSmaller: stepSize(-1),
     drawLarger: stepSize(1),
     gmView: dmOnly(toggleGMView),

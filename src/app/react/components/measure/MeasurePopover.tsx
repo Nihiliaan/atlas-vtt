@@ -1,6 +1,6 @@
 import React, { useId, useMemo, useRef } from 'react';
 import { AnimatePresence, motion, useIsPresent } from 'framer-motion';
-import { MousePointerClick, Trash2 } from 'lucide-react';
+import { EyeOff, MousePointerClick, Trash2 } from 'lucide-react';
 import { formatDistance, rangeBandName } from '../../../grid/measurementFormat';
 import { t } from '../../../i18n';
 import { handledByAnotherControl } from '../../../keyboard/tooltipEscape';
@@ -9,6 +9,13 @@ import { rimSpots } from '../../../measure/handleSpots';
 import { measureList } from '../../../measure/keptMeasures';
 import { lengthInCells } from '../../../measure/measureGrid';
 import { MAX_LINE_WIDTH, type KeptMeasure, type MeasureChanges } from '../../../measure/measureTypes';
+import {
+  computeGrantChange,
+  computeNonOwnerVisibilityChange,
+  effectiveGrantTier,
+  nonOwnerVisibilityChecked,
+} from '../../../permissions/entityPermissions';
+import { PermissionGrantRow } from '../permissions/PermissionGrantsRows';
 import { Stepper } from '../../../packages/components/dungeon-generator/fields';
 import { Button } from '../../../packages/components/primitives/button';
 import { useAnchoredPopoverVariants } from '../../../packages/components/primitives/dialogMotion';
@@ -18,7 +25,8 @@ import { MEASURE_COLOR_SWATCHES, measureColorOfSwatch, swatchOfMeasureColor } fr
 import { useFocusWhileOpen } from '../../../pixi/lighting/LightPopover';
 import { useMapPopoverPosition } from '../../../pixi/lighting/useLightPopoverPosition';
 import { MEASURE_HANDLE_RADIUS, measureHandlePoint } from '../../../pixi/measure/measureHandle';
-import { keptMeasure } from '../../../pixi/measure/measurePopoverGuard';
+import { keptMeasure, mayEditMeasure } from '../../../pixi/measure/measurePopoverGuard';
+import { ignoreMeasure, mirrorTier } from '../../../measure/mirrorMeasures';
 import { mapMarkerScale } from '../../../pixi/utils/mapMarkerScale';
 import { mapMeasurementSettings } from '../../../services/mapMeasurementSettings';
 import { rulesLookup } from '../../../services/mapRules';
@@ -76,10 +84,69 @@ function MeasurePopover({ measureId }: { measureId: string }): React.ReactElemen
   }, { growsDown: true });
   useFocusWhileOpen(ref, present);
 
+  const selectedMeasureIds = useAtlasStore((s) => s.selectedMeasureIds);
+  const batchIds = selectedMeasureIds.length > 1 && selectedMeasureIds.includes(measure?.id ?? '') ? selectedMeasureIds : measure ? [measure.id] : [];
   if (!measure) return null;
-  const update = (changes: MeasureChanges): void => store.getState().updateMeasure(measure.id, changes);
-  const remove = (): void => store.getState().deleteMeasure(measure.id);
+  const editableBatchIds = (): string[] => {
+    const s = store.getState();
+    const ids = batchIds.filter((id) => mayEditMeasure(s, id));
+    return ids.length > 0 ? ids : [measure.id];
+  };
+  const update = (changes: MeasureChanges): void => {
+    const ids = editableBatchIds();
+    if (ids.length > 1) store.getState().updateMeasures(ids.map((id) => ({ id, changes })));
+    else store.getState().updateMeasure(measure.id, changes);
+  };
+  const remove = (): void => {
+    const ids = editableBatchIds();
+    if (ids.length > 1) store.getState().deleteMeasures(ids);
+    else store.getState().deleteMeasure(measure.id);
+  };
   const area = measure.shape !== 'ruler';
+  // v4: what this client's player may do with it decides what the popover holds — an editor sees
+  // every field; a looker sees only the ignoring, which hides their mirror until it changes.
+  const editable = useAtlasStore((s) => mayEditMeasure(s, measure.id));
+
+  if (!editable) {
+    const ignore = (): void => {
+      // Hidden locally: the mirror is let go without a word to the table, and the measurement's
+      // next update brings it back.
+      ignoreMeasure(measure.id);
+      store.getState().deleteMeasure(measure.id);
+      store.getState().closeMeasurePopover();
+    };
+    return (
+      <motion.section
+        ref={ref}
+        className="atlas-light-popover atlas-measure-popover"
+        variants={variants}
+        initial="hidden"
+        animate="visible"
+        exit="exit"
+        role="dialog"
+        aria-label={t('measure.popover')}
+        tabIndex={-1}
+        inert={!present}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            if (handledByAnotherControl(event.nativeEvent)) return;
+            event.preventDefault();
+            store.getState().closeMeasurePopover();
+          } else if (OWN_KEYS.has(event.key)) {
+            event.stopPropagation();
+          }
+        }}
+      >
+        <div className="atlas-light-popover__section atlas-light-popover__actions">
+          <Button variant="ghost" size="sm" onClick={ignore}>
+            <EyeOff />
+            <span>{t('measure.ignore')}</span>
+          </Button>
+        </div>
+      </motion.section>
+    );
+  }
 
   return (
     <motion.section
@@ -114,11 +181,11 @@ function MeasurePopover({ measureId }: { measureId: string }): React.ReactElemen
       />
       {area && <MeasureLook measure={measure} />}
       <div className="atlas-light-popover__section">
-        <SwitchRow label={t('toolbar.measurePlayers')} value={measure.hidden !== true} onChange={(players) => update({ hidden: players ? undefined : true })} />
         {area && <SwitchRow label={t('measure.stopsAtWalls')} value={measure.walls !== false} onChange={(stops) => update({ walls: stops ? undefined : false })} />}
         <FollowsToken measure={measure} />
-        {measure.shape === 'line' && <LineWidth measure={measure} />}
+        {measure.shape === 'line' && <LineWidth measure={measure} onWidth={(width) => update({ width })} />}
       </div>
+      <MeasureGrants measure={measure} batchIds={batchIds} />
       <div className="atlas-light-popover__section atlas-light-popover__actions">
         {area ? <SelectTokens measure={measure} /> : <span />}
         <Button variant="ghost" size="sm" className="atlas-light-popover__delete" onClick={remove}>
@@ -130,8 +197,47 @@ function MeasurePopover({ measureId }: { measureId: string }): React.ReactElemen
   );
 }
 
+/**
+ * v4: who at the table may do what with this measurement — its maker's to manage. A row per
+ * session at the table, each button naming the tier it stands at and cycling it (looking, editing,
+ * hidden); the maker and the GM stand above the table and are not named. The table rides with the
+ * measurement, so every client's mirror knows the same grants.
+ */
+function MeasureGrants({ measure, batchIds }: { measure: KeptMeasure; batchIds: readonly string[] }): React.ReactElement | null {
+  const measureAudience = useAtlasStore((s) => s.measureAudience);
+  const isPlayerView = useAtlasStore((s) => s.isPlayerView) === true;
+  const allMeasures = useAtlasStore((s) => levelObjects(s).measures);
+  const store = useViewStoreHook();
+  const mirror = mirrorTier(measure.id);
+  const isOwner = !isPlayerView || mirror === 'mine' || mirror === 'owner';
+  const rows = measureAudience ?? [];
+  if (!isOwner) return null;
+  const ownedBatch = batchIds
+    .map((id) => allMeasures?.[id])
+    .filter((m): m is KeptMeasure => m !== undefined && (!isPlayerView || mirrorTier(m.id) === 'mine' || mirrorTier(m.id) === 'owner'));
+  const targets = ownedBatch.length > 0 ? ownedBatch : [measure];
+  const playersChecked = nonOwnerVisibilityChecked(targets, rows, isPlayerView);
+  return (
+    <div className="atlas-light-popover__section">
+      <SwitchRow
+        label={t('draw.menu.nonOwnerVisible')}
+        value={playersChecked}
+        onChange={(turnVisible) => store.getState().updateMeasures(targets.map((m) => ({ id: m.id, changes: computeNonOwnerVisibilityChange(m, turnVisible, rows, isPlayerView) })))}
+      />
+      {rows.map((member) => (
+        <PermissionGrantRow
+          key={member.id}
+          member={member}
+          value={effectiveGrantTier(measure, member.id, isPlayerView)}
+          onChange={(next) => store.getState().updateMeasures(targets.map((m) => ({ id: m.id, changes: computeGrantChange(m, member.id, next, rows, isPlayerView) })))}
+        />
+      ))}
+    </div>
+  );
+}
+
 /** How wide a line is, in whole cells, written as the map writes a distance. The tool makes its next line as wide. */
-function LineWidth({ measure }: { measure: KeptMeasure }): React.ReactElement {
+function LineWidth({ measure, onWidth }: { measure: KeptMeasure; onWidth: (width: number) => void }): React.ReactElement {
   const id = useId();
   const { app } = useAtlasUI();
   const store = useViewStoreHook();
@@ -144,7 +250,7 @@ function LineWidth({ measure }: { measure: KeptMeasure }): React.ReactElement {
     return settings.mode === 'abstract' ? rangeBandName(cells, []) : formatDistance(cells, settings);
   });
   const change = (next: number): void => {
-    store.getState().updateMeasure(measure.id, { width: next * size });
+    onWidth(next * size);
     store.getState().setMeasureTool({ lineWidth: next });
   };
   return (

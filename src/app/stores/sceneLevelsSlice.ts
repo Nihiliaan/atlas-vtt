@@ -41,7 +41,7 @@ export interface SceneLevelsSlice {
   deleteLevelLink: (id: string) => void;
 }
 
-type LevelsDraft = Pick<ViewState, 'levels' | 'viewedLevel' | 'objects' | 'background' | 'exploredMask' | 'exploredMasks' | 'exploredForgotten' | 'levelAlignments' | 'selectedIds' | 'lightPopover' | 'lightZonePopover' | 'levelLinkPopover' | 'measurePopover'>;
+type LevelsDraft = Pick<ViewState, 'levels' | 'viewedLevel' | 'objects' | 'background' | 'exploredMask' | 'exploredMasks' | 'exploredForgotten' | 'levelAlignments' | 'selectedIds' | 'lightPopover' | 'lightZonePopover' | 'levelLinkPopover' | 'measurePopover' | 'selectedMeasureIds'>;
 
 type ImmerSet = (fn: (draft: LevelsDraft) => void) => void;
 
@@ -70,6 +70,7 @@ export function createSceneLevelsActions(set: ImmerSet, get: () => LevelsDraft):
       draft.lightZonePopover = null;
       draft.levelLinkPopover = null;
       draft.measurePopover = null;
+      draft.selectedMeasureIds = [];
     }),
 
     setLevels: (levels) => set((draft) => {

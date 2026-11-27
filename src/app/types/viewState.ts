@@ -101,6 +101,12 @@ export interface ViewState extends ViewUIState {
    * opened it; null in every other view, and never persisted.
    */
   remoteView?: RemoteViewState | null;
+  /**
+   * v4: who is at this view's table, by session id and name — the audience the permission editor
+   * of a kept measurement (or a drawing) grants tiers to. Written by the measures API when the
+   * session's roster changes; nothing of the scene, and never persisted with it.
+   */
+  measureAudience?: ReadonlyArray<{ readonly id: string; readonly name: string }>;
   /** What the players' tokens have explored, as a PNG data URL; saved with the map, never undo-tracked. */
   exploredMask: string | null;
   /** The explored memories of the levels above the first, by level id; the first level's is `exploredMask`. */

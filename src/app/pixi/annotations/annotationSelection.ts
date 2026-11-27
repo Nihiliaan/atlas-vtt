@@ -2,6 +2,7 @@ import type { TextMeasure } from '../../annotations/annotationBounds';
 import { handlesOf, type HandleSet } from '../../annotations/annotationHandles';
 import { annotationList } from '../../annotations/annotationList';
 import { framedAnnotations, pressScope, type PressScope } from '../../annotations/annotationPress';
+import { mayEditAnnotation } from '../../annotations/mirrorAnnotations';
 import type { Annotation } from '../../annotations/annotationTypes';
 import { levelObjects } from '../../levels/levelObjects';
 import { mapTokens } from '../../tokens/offMap';
@@ -62,7 +63,8 @@ export function readSelection(state: SelectionState, measure: TextMeasure | unde
     return { list, scope, selected: NONE, withTokens, framed: NONE, framedIds: NO_IDS, free: NONE, movable: NONE, handles: null, from };
   }
   const framed = framedAnnotations(selected, scope, withTokens);
-  const free = framed.filter((annotation) => !annotation.locked);
-  const movable = withTokens ? selected.filter((annotation) => !annotation.locked) : free;
+  const canEdit = (annotation: Annotation): boolean => !annotation.locked && mayEditAnnotation(annotation, state.isPlayerView);
+  const free = framed.filter(canEdit);
+  const movable = withTokens ? selected.filter(canEdit) : free;
   return { list, scope, selected, withTokens, framed, framedIds: new Set(framed.map(({ id }) => id)), free, movable, handles: handlesOf(free, measure), from };
 }

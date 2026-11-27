@@ -271,7 +271,11 @@ export interface ViewAtlasState extends ViewState {
   // Measurements that stay on the map (from measuresSlice.ts)
   addMeasure: MeasuresSlice['addMeasure'];
   updateMeasure: MeasuresSlice['updateMeasure'];
+  updateMeasures: MeasuresSlice['updateMeasures'];
   deleteMeasure: MeasuresSlice['deleteMeasure'];
+  deleteMeasures: MeasuresSlice['deleteMeasures'];
+  setSelectedMeasures: MeasuresSlice['setSelectedMeasures'];
+  toggleMeasureSelection: MeasuresSlice['toggleMeasureSelection'];
   clearMeasures: MeasuresSlice['clearMeasures'];
   setTokenAuras: MeasuresSlice['setTokenAuras'];
 

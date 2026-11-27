@@ -25,7 +25,7 @@ export interface AnnotationObjects {
 }
 
 /** What of a view's state says which annotations are selected and what takes the pointer. */
-export type SelectionState = Pick<ViewState, 'levels' | 'viewedLevel' | 'selectedIds' | 'activeTool' | 'drawTool'> & { objects: AnnotationObjects };
+export type SelectionState = Pick<ViewState, 'levels' | 'viewedLevel' | 'selectedIds' | 'activeTool' | 'drawTool'> & { objects: AnnotationObjects; isPlayerView?: boolean | undefined };
 
 /**
  * Writes where annotations lie (`placeAnnotations`): one write. `by` is the one map of the plane
@@ -42,6 +42,7 @@ export interface SelectingState extends SelectionState, ToolSwitchState {
   selectMore?: boolean;
   setSelection(ids: string[]): void;
   placeAnnotations: PlaceWriter;
+  deleteAnnotations?(ids: readonly string[]): void;
 }
 
 /** A store as selecting and reshaping use it. */

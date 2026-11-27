@@ -4,6 +4,8 @@ import { groupable, ungroupable } from "../../../annotations/annotationGroups"
 import type { ClearScope } from "../../../annotations/annotationTypes"
 import { t } from "../../../i18n"
 import { hasLevels } from "../../../levels/sceneLevels"
+import { computeNonOwnerVisibilityChange, nonOwnerVisibilityChecked } from "../../../permissions/entityPermissions"
+import { allAnnotationsOwner } from "../../../selection/annotationPermissions"
 import { useAtlasStore } from "../../../react/ViewStoreContext"
 import { ToolButton } from "../primitives/ToolButton"
 import { fillIsAll, shownLock } from "./drawStyle"
@@ -69,8 +71,10 @@ interface DrawModeToolProps {
  * switches all of them on. Where everything selected is locked, the tools that would change it
  * are disabled and say why.
  */
-export function DrawModeTool({ id, access, locked: viewLocked, selectionOnly = false }: DrawModeToolProps): React.ReactElement {
+export function DrawModeTool({ id, access, locked: viewLocked, selectionOnly = false }: DrawModeToolProps): React.ReactElement | null {
   const { style, pick, selected, annotations } = access
+  const isPlayerView = useAtlasStore((state) => state.isPlayerView === true)
+  const measureAudience = useAtlasStore((state) => state.measureAudience)
   // Where a pick changes what is selected alone, a locked drawing takes none: the tools say so. The lock's own switch still works.
   const allLocked = selectionOnly && selected.length > 0 && selected.every((annotation) => annotation.locked)
   const locked = viewLocked ?? (allLocked && !FOR_LOCKED.has(id) ? t('draw.unlockFirst') : null)
@@ -92,8 +96,27 @@ export function DrawModeTool({ id, access, locked: viewLocked, selectionOnly = f
     case 'color': return <ColourMenu value={style.color} onChange={(color) => pick('color', color)} locked={locked} />
     case 'size': return <ChoiceMenu label={t('draw.size')} choices={SIZE_CHOICES} value={style.size} onChange={(size) => pick('size', size)} locked={locked} />
     case 'players': {
-      const off = style.players === false
-      return <Switch icon={off ? EyeOff : Eye} label={t('draw.players')} tip={off ? t('draw.playersOff') : undefined} on={style.players === true} onChange={(players) => pick('players', players)} locked={locked} />
+      const audience = measureAudience ?? []
+      if (selected.length > 0 && !allAnnotationsOwner(selected, isPlayerView)) return null
+      const on = selected.length > 0
+        ? nonOwnerVisibilityChecked(selected, audience, isPlayerView)
+        : style.players === true
+      return (
+        <Switch
+          icon={on ? Eye : EyeOff}
+          label={t('draw.menu.nonOwnerVisible')}
+          tip={!on ? t('draw.playersOff') : undefined}
+          on={on}
+          onChange={(next) => {
+            if (selected.length > 0) {
+              for (const a of selected) updateAnnotations([a.id], computeNonOwnerVisibilityChange(a, next, audience, isPlayerView) as never)
+            } else {
+              pick('players', next)
+            }
+          }}
+          locked={locked}
+        />
+      )
     }
     case 'layer':
       return <Switch icon={Layers2} label={t('draw.onMap')} tip={t('draw.onMapTip')} on={style.layer === 'map'} onChange={(onMap) => pick('layer', onMap ? 'map' : 'above')} locked={locked} />

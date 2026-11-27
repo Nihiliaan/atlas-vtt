@@ -28,4 +28,12 @@ export const measure: Translation = {
   'measure.magicalDarkness': '魔法黑暗',
   'measure.sceneUnlit': '动态光照已关闭',
   'measure.shadowNeedsCircle': '暗影只有圆形才会变暗',
+  'measure.ignore': '忽略',
+  'measure.ignoreTip': '在自己的地图上隐藏它，直至它发生更新',
+  'measure.permissions': '权限',
+  'measure.tier.hidden': '不可见',
+  'measure.tier.visible': '可见',
+  'measure.tier.write': '可写',
+  'measure.tier.owner': '所属',
+  'measure.grants.you': '我',
 };

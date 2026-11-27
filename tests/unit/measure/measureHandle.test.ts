@@ -130,7 +130,9 @@ describe('areaResizedBy', () => {
     const [origin, end] = areaResizedBy(CIRCLE.points, { x: 100, y: 190 }, SQUARES);
     expect(origin).toEqual({ x: 525, y: 105 });
     expect(Math.hypot(end!.x - 525, end!.y - 105)).toBeCloseTo(280);
-    expect((end!.y - 105) / (end!.x - 525)).toBeCloseTo(190 / 240);
+    expect((end!.y - 105) / (end!.x - 525)).toBeCloseTo(1);
+    const [, freeEnd] = areaResizedBy(CIRCLE.points, { x: 100, y: 190 }, SQUARES, true);
+    expect((freeEnd!.y - 105) / (freeEnd!.x - 525)).toBeCloseTo(190 / 240);
   });
 
   it('is never smaller than a cell, places freely with the key that frees, and keeps its size where the end would land on the origin', () => {
@@ -209,6 +211,22 @@ describe('measureTurnedBy', () => {
     expect(measureTurnedBy(pair, { x: 100, y: 262 }, { x: 0, y: -162 })).toEqual(pair);
     expect(measureTurnedBy(pair, { x: 100, y: 100 }, { x: 5, y: 5 })).toEqual(pair);
     expect(measureTurnedBy([], { x: 1, y: 1 }, { x: 5, y: 5 })).toEqual([]);
+  });
+
+  it('snaps rotation to 15-degree steps when free is false, and rotates smoothly when free is true', () => {
+    // 5px right at radius 162 is ~1.77 deg -> snaps to 0 deg (stays at 90 deg) when free=false.
+    const [, snappedZero] = measureTurnedBy(pair, { x: 100, y: 262 }, { x: 5, y: 0 }, false);
+    expect(snappedZero!.x).toBeCloseTo(100, 5);
+    expect(snappedZero!.y).toBeCloseTo(240, 5);
+
+    // 30px left at radius 162 is ~10.5 deg -> snaps to 15 deg (75 deg from +x, or 105 deg).
+    const [, snapped15] = measureTurnedBy(pair, { x: 100, y: 262 }, { x: -30, y: 0 }, false);
+    const deg = (Math.atan2(snapped15!.y - 100, snapped15!.x - 100) * 180) / Math.PI;
+    expect(deg).toBeCloseTo(105, 5);
+
+    // Same 5px right with free=true rotates smoothly off 100.
+    const [, smooth] = measureTurnedBy(pair, { x: 100, y: 262 }, { x: 5, y: 0 }, true);
+    expect(smooth!.x).toBeGreaterThan(100);
   });
 });
 

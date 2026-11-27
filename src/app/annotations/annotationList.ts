@@ -10,6 +10,7 @@
 
 import type { DrawingStroke, TextElement } from '../types';
 import type { Point } from '../types/visionTypes';
+import type { MeasureGrant } from '../measure/measureTypes';
 import { isFiniteNumber, isRecord } from '../utils/guards';
 import { isHexColor } from '../utils/hexColor';
 import { fitsAnchors, fitsEllipse, fitsRectangle, isClosedPath } from './annotationFit';
@@ -55,7 +56,21 @@ export function annotationOrder(value: unknown): number {
   return isRecord(value) && isFiniteNumber(value.order) ? value.order : 0;
 }
 
-function shared(id: string, value: Record<string, unknown>): Pick<Annotation, 'id' | 'hidden' | 'layer' | 'locked' | 'order' | 'group' | 'by' | 'level'> {
+function grantsOf(value: unknown): Readonly<Record<string, MeasureGrant>> | undefined {
+  if (!isRecord(value)) return undefined;
+  const out: Record<string, MeasureGrant> = {};
+  let any = false;
+  for (const [k, v] of Object.entries(value)) {
+    if (v === 'hidden' || v === 'visible' || v === 'write' || v === 'owner') {
+      out[k] = v;
+      any = true;
+    }
+  }
+  return any ? out : undefined;
+}
+
+function shared(id: string, value: Record<string, unknown>): Pick<Annotation, 'id' | 'hidden' | 'layer' | 'locked' | 'order' | 'group' | 'by' | 'grants' | 'level'> {
+  const grants = grantsOf(value.grants);
   return {
     id,
     hidden: value.hidden === true,
@@ -64,6 +79,7 @@ function shared(id: string, value: Record<string, unknown>): Pick<Annotation, 'i
     order: annotationOrder(value),
     group: isName(value.group) ? value.group : null,
     by: isName(value.by) ? value.by : null,
+    ...(grants !== undefined && { grants }),
     level: typeof value.level === 'string' ? value.level : undefined,
   };
 }

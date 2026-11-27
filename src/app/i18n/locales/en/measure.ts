@@ -28,4 +28,12 @@ export const measure = {
   'measure.magicalDarkness': 'Magical darkness',
   'measure.sceneUnlit': 'Dynamic lighting is off',
   'measure.shadowNeedsCircle': 'Shadow darkens only as a circle',
+  'measure.ignore': 'Ignore',
+  'measure.ignoreTip': 'Hide this on your map until it changes',
+  'measure.permissions': 'Permissions',
+  'measure.tier.hidden': 'Invisible',
+  'measure.tier.visible': 'Can see',
+  'measure.tier.write': 'Can write',
+  'measure.tier.owner': 'Owner',
+  'measure.grants.you': 'you',
 } as const satisfies Record<string, Message>;

@@ -39,7 +39,7 @@ function owned(field: string, value: unknown): unknown {
 export function newDrawing(draft: LevelView, data: DrawingInput, order: number | undefined): DrawingStroke {
   const { points, anchors, holes, ...rest } = data;
   return {
-    id: newAnnotationId('drawing'),
+    id: (data as { id?: string }).id ?? newAnnotationId('drawing'),
     kind: 'drawing',
     timestamp: Date.now(),
     ...rest,

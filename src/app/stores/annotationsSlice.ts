@@ -87,7 +87,7 @@ const entriesOf = (ids: readonly string[], { drawings, texts }: AnnotationsDraft
 export function createAnnotationsActions(set: ImmerSet, get: () => AnnotationsDraft): AnnotationsSlice {
   return {
     addText: (data) => {
-      const id = newAnnotationId('text');
+      const id = (data as { id?: string }).id ?? newAnnotationId('text');
       const order = data.order ?? orderOnTop(get());
       set((draft) => {
         draft.objects.texts[id] = { id, kind: 'text', ...data, order, ...placedOnViewedLevel(draft) };

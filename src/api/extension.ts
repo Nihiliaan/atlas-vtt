@@ -9,6 +9,7 @@ import { remoteViewsApi } from './remoteViews';
 import { rulesApi } from './rules';
 import { settingsApi } from './settings';
 import { storageApi } from './storage';
+import { tableLogApi } from './tableLog';
 import { tokensApi } from './tokens';
 import { viewsApi } from './views';
 import type { AtlasEvents, AtlasExtension } from './types/api';
@@ -32,6 +33,7 @@ export function buildExtension(scope: ExtensionScope, services: ApiServices): At
     presentation: presentationApi(services.app, services.views, scope.disposers, scope.id),
     lighting: lightingApi(services.views, scope.disposers), tokens: tokensApi(services.views),
     measures: measuresApi(services.views, scope.disposers),
+    tableLog: tableLogApi(services.app, scope, services.views),
     ui: uiApi(scope, services.views),
     ...(scope.capabilities.has('remote-view') ? { remoteViews: remoteViewsApi(services.app, scope, services.views) } : {}) });
 }

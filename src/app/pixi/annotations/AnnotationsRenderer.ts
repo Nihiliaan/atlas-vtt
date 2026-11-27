@@ -3,6 +3,7 @@ import { Container, type FederatedPointerEvent } from 'pixi.js';
 import type { Viewport } from 'pixi-viewport';
 import type { StoreApi } from 'zustand';
 import { annotationList, annotationsLeftOut } from '../../annotations/annotationList';
+import { ignoreAnnotation } from '../../annotations/mirrorAnnotations';
 import { fillsCells } from '../../annotations/cellsMode';
 import { UnderWay, type UnderWaySource } from '../../annotations/underWay';
 import { snapDrawPoint, snapStampPoint } from '../../annotations/drawSnap';
@@ -175,7 +176,7 @@ export class AnnotationsRenderer {
       frees,
       cellGrid: () => (fillsCells(store.getState().grid) ? options.grid() : null),
       mapRect: () => options.mapRect?.() ?? null,
-      gmView: () => !this.showsPlayers(),
+      gmView: () => this.store.getState().isPlayerView === true || !this.showsPlayers(),
     };
     const full = options.full ?? showAnnotationsFullNotice;
     this.full = full;
@@ -186,7 +187,7 @@ export class AnnotationsRenderer {
       store,
       chrome: this.chrome,
       node: (id) => this.layer.node('text', id),
-      gmView: () => !this.showsPlayers(),
+      gmView: () => this.store.getState().isPlayerView === true || !this.showsPlayers(),
       mode: () => activeDrawMode(store.getState()),
       full: () => full('texts'),
       accent,
@@ -206,10 +207,11 @@ export class AnnotationsRenderer {
       layer: this.layer.previews,
       handles: this.handles,
       measure: this.layer.measure,
-      gmView: () => !this.showsPlayers(),
+      gmView: () => this.store.getState().isPlayerView === true || !this.showsPlayers(),
       touched: () => this.sharpening.touch(),
       snap: (world, held) => snapDrawPoint(snapGrid(), world, frees(held)),
       snapStamp: (at, footprint, held) => snapStampPoint(snapGrid(), at, frees(held), footprint),
+      snapGrid,
       editText: (text) => this.texts.edit(text),
       typing: () => this.texts.typing.active,
       // A text whose face is still loading is never measured: its side handle changes its width alone until the face is there.
@@ -256,9 +258,35 @@ export class AnnotationsRenderer {
   private actionsOf(selected: readonly Annotation[], clicked: Annotation | null, point: { remove(): void } | null = null): Parameters<typeof annotationActions> {
     const coarse = deviceProfile().pointer === 'coarse';
     const extras = annotationExtras(this.store, this.viewport, selected.map(({ id }) => id), coarse);
+    const storeState = this.store.getState();
+    const permissions = {
+      isPlayerView: storeState.isPlayerView,
+      audience: storeState.measureAudience,
+      subscribe: (onChange: () => void): (() => void) => this.store.subscribe(onChange),
+      readSelected: (): readonly Annotation[] => {
+        const current = this.store.getState();
+        const ids = new Set(current.selectedIds);
+        return annotationList(levelObjects(current)).filter((a) => ids.has(a.id));
+      },
+      updateEach: (id: string, changes: Record<string, unknown>): void => this.store.getState().updateAnnotations([id], changes as never),
+      ignoreSelected: (annotations: readonly Annotation[]): void => {
+        const s = this.store.getState();
+        const drawings = { ...s.objects.drawings };
+        const texts = { ...s.objects.texts };
+        for (const a of annotations) {
+          const rec = a.kind === 'drawing' ? drawings[a.id] : texts[a.id];
+          if (rec) ignoreAnnotation(a.id, rec);
+          if (a.kind === 'drawing') delete drawings[a.id];
+          else delete texts[a.id];
+        }
+        s.setDrawings(drawings);
+        s.setTexts(texts);
+        s.setSelection([]);
+      },
+    };
     // A finger has neither Delete nor a double click a touch screen reports: the point under it goes by a row of its menu.
-    const withPoint = coarse && point ? { ...extras, point } : extras;
-    return [selected, clicked, this.store.getState(), (text) => this.texts.edit(text), selectionMenuStyles(selected, this.store), withPoint];
+    const withPoint = coarse && point ? { ...extras, point, permissions } : { ...extras, permissions };
+    return [selected, clicked, storeState, (text) => this.texts.edit(text), selectionMenuStyles(selected, this.store), withPoint];
   }
 
   /**
@@ -312,9 +340,10 @@ export class AnnotationsRenderer {
    * nothing stands around a place where the players see nothing.
    */
   refreshVisibility(): void {
-    const players = this.showsPlayers();
-    this.players.showOnCanvas(players);
-    if (players) {
+    const { isPlayerView } = this.store.getState();
+    const previewingPlayers = !isPlayerView && this.showsPlayers();
+    this.players.showOnCanvas(previewingPlayers);
+    if (previewingPlayers) {
       this.input.stop();
       this.texts.finish();
       this.deselectHidden();

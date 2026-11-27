@@ -15,6 +15,10 @@ const OFFLINE_TEXT = t('online.log.offline');
 export interface TableLogMountDeps {
   readonly state: LogState;
   readonly actions: LogActions;
+  /** Viewer identity (`'gm'` for GM, player id for a player); defaults to `'gm'`. */
+  self?(): string | null;
+  /** Whether the viewer may moderate (delete others' messages); defaults to `true`. */
+  readonly moderator?: boolean;
   /** Whether the table is online: what the GM types reaches the players. */
   canSend(): boolean;
   rollFace(entry: RollEntry): RollFace | null;
@@ -114,8 +118,8 @@ export class TableLogMount {
     this.surface.show({
       state,
       actions,
-      self: GM_AUTHOR,
-      moderator: true,
+      self: this.deps.self?.() ?? GM_AUTHOR,
+      moderator: this.deps.moderator ?? true,
       canSend: this.deps.canSend(),
       offlineText: OFFLINE_TEXT,
       rollFace: (entry) => this.deps.rollFace(entry),

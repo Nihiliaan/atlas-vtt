@@ -1,12 +1,14 @@
 import type { FederatedPointerEvent } from 'pixi.js';
 import type { Viewport } from 'pixi-viewport';
 import type { TextMeasure } from '../../annotations/annotationBounds';
+import { framePoint } from '../../annotations/annotationFrame';
 import { handlesOf, mapHandles, type HandleRef, type HandleSet } from '../../annotations/annotationHandles';
 import { readDrawing, readText } from '../../annotations/annotationList';
 import { moveBy, scaleByHandle, turnAbout, turnBetween, type Transform } from '../../annotations/annotationTransform';
 import type { Annotation, AnnotationPlace, DrawingAnnotation, TextAnnotation } from '../../annotations/annotationTypes';
 import { withPointAdded, withPointMoved } from '../../annotations/linePoints';
 import { draggedWidth, placeBesideSide } from '../../annotations/textWidth';
+import { pickEquivalenceAnchor, snappedDragDelta, type DragSnapGrid } from '../../grid/gridDragSnap';
 import type { Point } from '../../types/visionTypes';
 import { trackPointer } from '../measure/pointerTrack';
 import { dragThreshold, tokenDragDistance } from '../utils/pointerReach';
@@ -40,6 +42,10 @@ export interface GestureDeps {
   readonly snapStamp?: (at: Point, footprint: number, free: boolean) => Point;
   /** Whether a resize keeps the shape's proportions: the tool's Constrain switch, turned around while Shift is `held`. Unset: as Shift says. */
   readonly constrains?: (held: boolean) => boolean;
+  /** The grid used to group dragged annotation nodes into equivalence classes. */
+  readonly snapGrid?: () => DragSnapGrid | null;
+  /** Whether turning an annotation rotates freely instead of snapping to 15-degree steps (`held` is Alt). */
+  readonly turnsFreely?: (held: boolean) => boolean;
   /** A drag of annotations alone ended, whatever ended it: the pointer rests where it was let go, still with the drag's cursor. */
   readonly settled?: () => void;
 }
@@ -57,12 +63,41 @@ export interface MoveOptions {
    * where they are, and what moves with them stays with them.
    */
   readonly withTokens?: { begin(): void; end(): void };
-  /** A release after a drag with Alt held leaves copies there, by this, and the originals where they were. */
-  readonly copy?: (dx: number, dy: number) => void;
+  /** Creates copies of the moved annotations at (dx, dy) and returns them so the drag moves the copies while originals stay in place. */
+  readonly copy?: (dx: number, dy: number) => readonly Annotation[] | void;
+  /** Groups in-place copy creation and final placement into a single undo step. */
+  readonly copySteps?: { begin(): void; end(): void };
+  /** Removes created copies if an Alt-drag copy is aborted before commit. */
+  readonly removeCopies?: (ids: readonly string[]) => void;
+}
+
+function annotationSnapPoints(annotations: readonly Annotation[], handles: HandleSet | null): Point[] {
+  const points: Point[] = [];
+  for (const annotation of annotations) {
+    if (annotation.kind === 'text') {
+      points.push({ x: annotation.x, y: annotation.y });
+    } else if (annotation.shape === 'ellipse') {
+      // An ellipse's stored points lie on its perimeter; its bounding frame corners align with the grid.
+      if (annotations.length === 1 && handles) {
+        points.push(framePoint(handles.frame, { x: -1, y: -1 }));
+      } else if (annotation.points.length > 0) {
+        let minX = Infinity;
+        let minY = Infinity;
+        for (const p of annotation.points) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+        }
+        if (Number.isFinite(minX) && Number.isFinite(minY)) points.push({ x: minX, y: minY });
+      }
+    } else {
+      points.push(...annotation.points);
+    }
+  }
+  return points;
 }
 
 interface Running {
-  readonly annotations: readonly Annotation[];
+  annotations: readonly Annotation[];
   /** Its steps are written as they are shown: the annotations' records are others at every step. */
   readonly live: boolean;
   /** The pointer has travelled: the gesture changes something. */
@@ -119,29 +154,47 @@ export class AnnotationGestures {
   /** A press that moves `annotations` with the pointer from here on. */
   move(annotations: readonly Annotation[], event: FederatedPointerEvent, options: MoveOptions): void {
     const live = options.withTokens !== undefined;
-    const edit = new AnnotationEdit(annotations, this.deps.layer, this.deps.touched, live ? this.deps.write : null);
-    let offset = { x: 0, y: 0 };
-    let copies = false;
+    let edit = new AnnotationEdit(annotations, this.deps.layer, this.deps.touched, live ? this.deps.write : null);
+    let copiedAnnotations: readonly Annotation[] | null = null;
     // One stamp moved by itself lands on a cell, as a placed one does, and Alt frees it from the grid as it does a placed one,
     // so Alt leaves no copy of it. With others, or with tokens, it keeps its place among them, and Alt copies them all.
     const [only, ...more] = annotations;
     const stamp = !live && more.length === 0 && only?.kind === 'drawing' && only.shape === 'stamp' ? only : null;
-    this.track(annotations, event, live, {
-      start: () => options.withTokens?.begin(),
+    const anchor = !live && !stamp ? pickEquivalenceAnchor(annotationSnapPoints(annotations, options.handles), this.deps.snapGrid?.() ?? null) : null;
+    // Alt held at press starts a drag-copy: creates copies in place when movement begins and moves the copies while originals stay put;
+    // holding Alt only after the drag starts moves freely off-grid without copying.
+    const copies = !stamp && event.altKey === true && options.copy !== undefined;
+    const running = this.track(annotations, event, live, {
+      start: () => {
+        options.withTokens?.begin();
+        if (copies) {
+          options.copySteps?.begin();
+          const created = options.copy?.(0, 0);
+          if (created && created.length > 0) {
+            copiedAnnotations = created;
+            running.annotations = created;
+            edit = new AnnotationEdit(created, this.deps.layer, this.deps.touched, null);
+          }
+        }
+      },
       step: (dragged, move) => {
-        const drag = stamp ? this.toCell(stamp, dragged, move.altKey === true) : dragged;
-        offset = drag;
-        copies = !stamp && move.altKey === true && options.copy !== undefined;
+        const free = move.altKey === true;
+        const drag = stamp
+          ? this.toCell(stamp, dragged, free)
+          : !live
+            ? snappedDragDelta(anchor, dragged, (world) => this.deps.snap(world, free))
+            : dragged;
         const transform = moveBy(drag.x, drag.y);
         edit.show(transform);
         this.deps.showHandles(options.handles ? mapHandles(options.handles, transform) : null, { kind: 'body' });
       },
       end: (commit, dragged) => {
-        if (commit && dragged && copies) {
+        if (dragged && (commit || live)) edit.commit(this.deps.write);
+        else {
           edit.drop();
-          options.copy?.(offset.x, offset.y);
-        } else if (dragged && (commit || live)) edit.commit(this.deps.write);
-        else edit.drop();
+          if (copiedAnnotations) options.removeCopies?.(copiedAnnotations.map(({ id }) => id));
+        }
+        if (copies && dragged) options.copySteps?.end();
         if (dragged) options.withTokens?.end();
         if (commit && !dragged) options.click?.();
       },
@@ -175,7 +228,7 @@ export class AnnotationGestures {
           this.deps.showHandles(shown ? handlesOf([shown], this.deps.measure) : handles, grip);
           return;
         }
-        const transform = this.transformOf(handles, grip, grabbed, drag, this.deps.constrains?.(move.shiftKey === true) ?? move.shiftKey === true);
+        const transform = this.transformOf(handles, grip, grabbed, drag, this.deps.constrains?.(move.shiftKey === true) ?? move.shiftKey === true, move.altKey === true);
         edit.show(transform);
         this.deps.showHandles(mapHandles(handles, transform), grip);
       },
@@ -213,10 +266,16 @@ export class AnnotationGestures {
     return { x: at.x, y: at.y, width, breaks };
   }
 
-  private transformOf(handles: HandleSet, grip: Exclude<GripRef, { kind: 'point' }>, grabbed: Point, drag: Point, shift: boolean): Transform {
+  private transformOf(handles: HandleSet, grip: Exclude<GripRef, { kind: 'point' }>, grabbed: Point, drag: Point, shift: boolean, alt = false): Transform {
     const { frame } = handles;
-    if (grip.kind === 'turn') return turnAbout(frame.centre, turnBetween(frame.centre, grabbed, { x: grabbed.x + drag.x, y: grabbed.y + drag.y }, shift));
-    return scaleByHandle(frame, grip, drag, handles.proportional || (shift && grip.kind === 'corner'));
+    const free = this.deps.turnsFreely?.(alt) ?? alt;
+    if (grip.kind === 'turn') {
+      return turnAbout(frame.centre, turnBetween(frame.centre, grabbed, { x: grabbed.x + drag.x, y: grabbed.y + drag.y }, !free, frame.rotation));
+    }
+    const handleAt = framePoint(frame, grip);
+    const snapped = this.deps.snap({ x: handleAt.x + drag.x, y: handleAt.y + drag.y }, free);
+    const snappedDrag = { x: snapped.x - handleAt.x, y: snapped.y - handleAt.y };
+    return scaleByHandle(frame, grip, snappedDrag, handles.proportional || (shift && grip.kind === 'corner'));
   }
 
   private world(event: FederatedPointerEvent): Point {
@@ -232,7 +291,7 @@ export class AnnotationGestures {
     start?: () => void;
     step(drag: Point, move: FederatedPointerEvent): void;
     end(commit: boolean, dragged: boolean): void;
-  }): void {
+  }): Running {
     this.cancel();
     const { viewport } = this.deps;
     const pressed = { x: event.global.x, y: event.global.y };
@@ -266,5 +325,6 @@ export class AnnotationGestures {
     };
     const stop = trackPointer(viewport, viewport.options.events.domElement, { onMove, onUp: () => running.end(true), onAbort: () => running.end(false) });
     this.running = running;
+    return running;
   }
 }

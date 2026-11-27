@@ -73,6 +73,7 @@ export const draw = {
   'draw.menu.removePoint': 'Remove point',
   'draw.menu.show': 'Show to players',
   'draw.menu.hide': 'Hide from players',
+  'draw.menu.nonOwnerVisible': 'Visible to non-owners',
   'draw.menu.above': 'Above the tokens',
   'draw.menu.unlock': 'Unlock',
   'draw.clear': 'Clear',

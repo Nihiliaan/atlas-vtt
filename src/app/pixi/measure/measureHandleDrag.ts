@@ -57,7 +57,7 @@ export function handleDrag(measure: KeptMeasure, part: MeasureHandlePart, snapGr
     };
   }
   if (part === 'turn') {
-    return turnFrom ? { changes: (by) => ({ points: measureTurnedBy(origin, turnFrom, by) }), restore: { points: origin } } : null;
+    return turnFrom ? { changes: (by, free) => ({ points: measureTurnedBy(origin, turnFrom, by, free) }), restore: { points: origin } } : null;
   }
   return {
     changes: (by, free) => ({ points: part === 'end' ? areaResizedBy(origin, by, snapGrid(), free) : measureMovedBy(measure.shape, origin, by, snapGrid(), free) }),

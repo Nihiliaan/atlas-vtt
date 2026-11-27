@@ -73,6 +73,7 @@ export const draw: Translation = {
   'draw.menu.removePoint': '移除点',
   'draw.menu.show': '对玩家显示',
   'draw.menu.hide': '对玩家隐藏',
+  'draw.menu.nonOwnerVisible': '非所属玩家可见',
   'draw.menu.above': '在指示物上方',
   'draw.menu.unlock': '解锁',
   'draw.clear': '清除',

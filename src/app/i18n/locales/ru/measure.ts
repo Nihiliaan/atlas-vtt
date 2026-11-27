@@ -28,4 +28,12 @@ export const measure: Translation = {
   'measure.magicalDarkness': 'Магическая темнота',
   'measure.sceneUnlit': 'Динамическое освещение выключено',
   'measure.shadowNeedsCircle': 'Тень затемняет только в форме круга',
+  'measure.ignore': 'Игнорировать',
+  'measure.ignoreTip': 'Скрыть на своей карте, пока оно не изменится',
+  'measure.permissions': 'Права',
+  'measure.tier.hidden': 'Невидимо',
+  'measure.tier.visible': 'Видно',
+  'measure.tier.write': 'Запись',
+  'measure.tier.owner': 'Владелец',
+  'measure.grants.you': 'я',
 };

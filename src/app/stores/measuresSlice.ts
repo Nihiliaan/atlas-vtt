@@ -22,7 +22,15 @@ export interface MeasuresSlice {
   addMeasure: (data: MeasureInput) => string | null;
   /** Changes a kept measurement; a field given as undefined is removed. */
   updateMeasure: (id: string, changes: MeasureChanges) => void;
+  /** Changes multiple kept measurements in one undo step. */
+  updateMeasures: (entries: readonly { id: string; changes: MeasureChanges }[]) => void;
   deleteMeasure: (id: string) => void;
+  /** Removes multiple kept measurements in one undo step. */
+  deleteMeasures: (ids: readonly string[]) => void;
+  /** Sets the selected kept measurement ids. */
+  setSelectedMeasures: (ids: readonly string[]) => void;
+  /** Toggles one kept measurement id in the selection. */
+  toggleMeasureSelection: (id: string) => void;
   /** Removes every kept measurement of the level shown, in one undo step; other levels keep theirs. */
   clearMeasures: () => void;
   /**
@@ -33,12 +41,13 @@ export interface MeasuresSlice {
   setTokenAuras: (auras: readonly TokenAura[], look?: Pick<MeasureInput, 'color' | 'hidden'>) => boolean;
 }
 
-type MeasuresDraft = Pick<ViewState, 'levels' | 'viewedLevel' | 'objects' | 'measurePopover'>;
+type MeasuresDraft = Pick<ViewState, 'levels' | 'viewedLevel' | 'objects' | 'measurePopover' | 'selectedMeasureIds'>;
 
 /** Removes the auras of tokens that are gone, in the write that removes the tokens (a store draft); a popover on one closes. */
-export function dropTokenAuras(draft: { objects: AuraHolder; measurePopover: string | null }, tokenIds: Iterable<string>): void {
+export function dropTokenAuras(draft: { objects: AuraHolder; measurePopover: string | null; selectedMeasureIds?: string[] }, tokenIds: Iterable<string>): void {
   const gone = dropAurasOf(draft.objects, tokenIds);
   if (draft.measurePopover !== null && gone.includes(draft.measurePopover)) draft.measurePopover = null;
+  if (draft.selectedMeasureIds && gone.length > 0) draft.selectedMeasureIds = draft.selectedMeasureIds.filter((id) => !gone.includes(id));
 }
 
 type ImmerSet = (fn: (draft: MeasuresDraft) => void) => void;
@@ -79,7 +88,8 @@ function keep(draft: Pick<MeasuresDraft, 'levels' | 'objects'>, measure: KeptMea
  * that is not the view's own (a measurement an online player keeps).
  */
 export function keepNewMeasure(draft: Pick<MeasuresDraft, 'levels' | 'viewedLevel' | 'objects'>, data: MeasureInput): string | null {
-  const measure: KeptMeasure = { id: newMeasureId(), kind: 'measure', ...placedOnViewedLevel(draft), ...data };
+  const { id: givenId, ...rest } = data;
+  const measure: KeptMeasure = { id: givenId ?? newMeasureId(), kind: 'measure', ...placedOnViewedLevel(draft), ...rest };
   return keep(draft, measure) ? measure.id : null;
 }
 
@@ -102,9 +112,40 @@ export function createMeasuresActions(set: ImmerSet): MeasuresSlice {
       }
     }),
 
+    updateMeasures: (entries) => set((draft) => {
+      for (const { id, changes } of entries) {
+        const measure = draft.objects.measures?.[id];
+        if (!measure) continue;
+        Object.assign(measure, changes);
+        for (const field of Object.keys(changes) as (keyof MeasureChanges)[]) {
+          if (changes[field] === undefined) delete measure[field];
+        }
+      }
+    }),
+
     deleteMeasure: (id) => set((draft) => {
       delete draft.objects.measures?.[id];
       if (draft.measurePopover === id) draft.measurePopover = null;
+      if (draft.selectedMeasureIds.includes(id)) draft.selectedMeasureIds = draft.selectedMeasureIds.filter((s) => s !== id);
+    }),
+
+    deleteMeasures: (ids) => set((draft) => {
+      if (ids.length === 0) return;
+      const gone = new Set(ids);
+      for (const id of gone) delete draft.objects.measures?.[id];
+      if (draft.measurePopover !== null && gone.has(draft.measurePopover)) draft.measurePopover = null;
+      draft.selectedMeasureIds = draft.selectedMeasureIds.filter((id) => !gone.has(id));
+    }),
+
+    setSelectedMeasures: (ids) => set((draft) => {
+      draft.selectedMeasureIds = [...new Set(ids)];
+      if (draft.measurePopover !== null && !draft.selectedMeasureIds.includes(draft.measurePopover)) draft.measurePopover = null;
+    }),
+
+    toggleMeasureSelection: (id) => set((draft) => {
+      const exists = draft.selectedMeasureIds.includes(id);
+      draft.selectedMeasureIds = exists ? draft.selectedMeasureIds.filter((s) => s !== id) : [...draft.selectedMeasureIds, id];
+      if (draft.measurePopover === id && exists) draft.measurePopover = null;
     }),
 
     clearMeasures: () => set((draft) => {
@@ -113,6 +154,7 @@ export function createMeasuresActions(set: ImmerSet): MeasuresSlice {
       if (!record || gone.length === 0) return;
       for (const id of gone) delete record[id];
       if (draft.measurePopover !== null && gone.includes(draft.measurePopover)) draft.measurePopover = null;
+      draft.selectedMeasureIds = draft.selectedMeasureIds.filter((id) => !gone.includes(id));
     }),
 
     setTokenAuras: (auras, look = {}) => {

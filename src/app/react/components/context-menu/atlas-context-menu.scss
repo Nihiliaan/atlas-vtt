@@ -326,3 +326,58 @@ $ctx-inset: $surface-inset;
     background: color-mix(in oklch, var(--color-red) 25%, transparent);
   }
 }
+
+.atlas-ctx-menu:has(.atlas-ctx-grants-row) {
+  max-width: min(360px, var(--radix-dropdown-menu-content-available-width, 360px));
+
+  .atlas-segmented {
+    --atlas-segmented-radius: #{atlas-panel-inset-radius-value($ctx-inset)};
+    --atlas-segmented-fit-height: 20px;
+    flex-shrink: 0;
+    background: color-mix(in oklch, var(--mono-100) 6%, transparent);
+    border-radius: var(--atlas-segmented-radius);
+    padding: $surface-inset;
+    gap: $surface-inset;
+  }
+
+  .atlas-segmented__option {
+    border: none;
+    box-shadow: none;
+    background: transparent;
+    padding: 1px 6px;
+    min-height: 20px;
+    height: auto;
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+    white-space: nowrap;
+    cursor: pointer;
+    border-radius: calc(var(--atlas-segmented-radius) - #{$surface-inset});
+
+    &:hover:not(.atlas-active) {
+      color: var(--text-normal);
+    }
+
+    &.atlas-active {
+      background: var(--background-primary) !important;
+      color: var(--text-normal);
+      box-shadow: $segmented-chosen-shadow;
+    }
+  }
+}
+
+.atlas-ctx-grants-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-s;
+  padding: 3px $spacing-m;
+
+  .atlas-measure-grants__name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+  }
+}

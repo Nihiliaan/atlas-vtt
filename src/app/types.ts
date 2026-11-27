@@ -3,6 +3,7 @@
 
 import type { SideId } from './types/initiativeRulesTypes';
 import type { LightEmission, TokenVision } from './types/lightingTypes';
+import type { MeasureGrant } from './measure/measureTypes';
 import type { OnOneLevel } from './types/sceneLevelTypes';
 
 /**
@@ -176,6 +177,8 @@ export interface TextElement extends OnOneLevel {
   group?: string;
   /** The online player who made it; unset is the GM. */
   by?: string;
+  /** v4: per-session permission tiers (`hidden`/`visible`/`write`/`owner`). */
+  grants?: Record<string, MeasureGrant>;
 }
 
 export interface DrawingStroke extends OnOneLevel {
@@ -226,6 +229,8 @@ export interface DrawingStroke extends OnOneLevel {
   group?: string;
   /** The online player who made it; unset is the GM. */
   by?: string;
+  /** v4: per-session permission tiers (`hidden`/`visible`/`write`/`owner`). */
+  grants?: Record<string, MeasureGrant>;
 }
 
 export type ToolMode =

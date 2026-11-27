@@ -73,6 +73,7 @@ export const draw: Translation = {
   'draw.menu.removePoint': 'Убрать точку',
   'draw.menu.show': 'Показать игрокам',
   'draw.menu.hide': 'Скрыть от игроков',
+  'draw.menu.nonOwnerVisible': 'Видимо не владельцам',
   'draw.menu.above': 'Над токенами',
   'draw.menu.unlock': 'Разблокировать',
   'draw.clear': 'Очистить',

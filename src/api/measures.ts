@@ -20,14 +20,17 @@ import type { LocalToolEvent, MeasuresApi, ToolEvent, WireDrawing, WireDrawLook,
 import { Container } from 'pixi.js';
 import { cssColorToHexNumber, getObsidianAccentColor } from '../app/pixi/utils/colorUtils';
 import { MeasureLayer } from '../app/pixi/measure/MeasureLayer';
-import { markMirrorMeasure } from '../app/measure/mirrorMeasures';
+import { isIgnoredMeasure, markForeignMeasure, markGrantedMeasure, markMineMeasure, markOwnerMeasure, mirrorCameBack, mirrorTier } from '../app/measure/mirrorMeasures';
+import { boxFrame, ellipseOf, rectangleOf } from '../app/annotations/shapeOutlines';
+import { setAnnotationPlayerId } from '../app/annotations/mirrorAnnotations';
+import { AnnotationSync, gmAllowsPlayerAnnotationEdit, restoreClearedFields } from './annotationSync';
 import { createMeasuresActions } from '../app/stores/measuresSlice';
 import { produce } from 'immer';
 import { DragRulerView } from '../app/pixi/token-renderer/DragRulerView';
 import { LiveStroke } from '../app/pixi/annotations/LiveStroke';
 import type { LiveDrawing } from '../app/annotations/madeDrawing';
 import type { UnderWaySource } from '../app/annotations/underWay';
-import type { KeptMeasure } from '../app/measure/measureTypes';
+import { GM_AUDIENCE_ID, type KeptMeasure, type MeasureChanges } from '../app/measure/measureTypes';
 import type { DrawingInput } from '../app/annotations/annotationTypes';
 import type { AreaMap } from '../app/measure/areaOnMap';
 import { areaMapOf } from '../app/measure/areaOnMap';
@@ -164,6 +167,8 @@ export class MeasureSeries {
   private keptIds = new Set<string>();
   /** What was last told of each kept measurement, so an edited one is told again. */
   private readonly toldWire = new Map<string, WireMeasure>();
+  /** When each kept measurement was last emitted by this view, to ignore lagging echoes during a live drag. */
+  private readonly localEditAt = new Map<string, number>();
 
   derive(live: { readonly shape: string; readonly points: readonly Point[] } | null, kept: readonly KeptMeasure[], tell: (ev: LocalToolEvent) => void): void {
     // The series a measurement being released belongs to, captured before the release closes it.
@@ -203,6 +208,7 @@ export class MeasureSeries {
       if (!this.keptSeries.has(measure.id)) this.keptSeries.set(measure.id, ended ?? ++this.seriesSeq);
       this.keptIds.add(measure.id);
       this.toldWire.set(measure.id, wire);
+      this.localEditAt.set(measure.id, Date.now());
       tell({ tool: 'measure', action: 'keep', series: this.keptSeries.get(measure.id)!, measure: wire });
     }
     for (const [id, series] of this.keptSeries) {
@@ -210,8 +216,31 @@ export class MeasureSeries {
       this.keptSeries.delete(id);
       this.keptIds.delete(id);
       this.toldWire.delete(id);
-      tell({ tool: 'measure', action: 'remove', series });
+      // A mirror its reader hid locally (their popover's ignore) goes without a word: the entity
+      // on the table stands, and the next update brings the mirror back.
+      if (isIgnoredMeasure(id)) continue;
+      tell({ tool: 'measure', action: 'remove', series, id });
     }
+  }
+
+  /** Whether this client recently emitted a local edit for `id` (within `windowMs`), so a lagging echo does not rewind a live drag. */
+  isRecentLocalEdit(id: string, windowMs = 350): boolean {
+    const at = this.localEditAt.get(id);
+    return at !== undefined && Date.now() - at < windowMs;
+  }
+
+  /** Records a measurement written from the network so the next beat does not echo it back as a local edit. */
+  ackRemote(id: string, measure: KeptMeasure): void {
+    if (!this.keptSeries.has(id)) this.keptSeries.set(id, ++this.seriesSeq);
+    this.keptIds.add(id);
+    this.toldWire.set(id, keptWireOf(measure));
+  }
+
+  /** Clears a measurement removed from the network so the next beat does not emit a duplicate remove. */
+  ackRemoved(id: string): void {
+    this.keptSeries.delete(id);
+    this.keptIds.delete(id);
+    this.toldWire.delete(id);
   }
 
   /** Says the series as it stands now, for a reader that lost events: the open one told from its start, every kept one whole. */
@@ -238,6 +267,8 @@ function keptWireOf(measure: KeptMeasure): WireMeasure {
     ...(measure.color !== undefined && { color: measure.color }),
     ...(measure.effect !== undefined && { effect: measure.effect }),
     ...(measure.follows !== undefined && measure.aura !== undefined && { aura: { token: measure.follows, reach: measure.aura } }),
+    ...(measure.grants !== undefined && { grants: measure.grants }),
+    ...(measure.id !== undefined && { id: measure.id }),
     ...(measure.by !== undefined && { by: measure.by }),
   };
 }
@@ -305,11 +336,26 @@ export class DragSeries {
   }
 }
 
+function liveShapeEndpoints(drawing: LiveDrawing): { start: Point; end: Point } {
+  const pts = drawing.points;
+  const start = pts[0]!;
+  if (drawing.type === 'rectangle' && pts.length >= 3) {
+    return { start, end: pts[2]! };
+  }
+  if (drawing.type === 'circle' && pts.length >= 49) {
+    const cx = (pts[0]!.x + pts[32]!.x) / 2;
+    const cy = (pts[16]!.y + pts[48]!.y) / 2;
+    return { start, end: { x: 2 * cx - start.x, y: 2 * cy - start.y } };
+  }
+  return { start, end: pts[pts.length - 1] ?? start };
+}
+
 export class DrawSeries {
   private seriesSeq = 0;
   private open: number | null = null;
   private serial = -1;
   private points = 0;
+  private startPt: Point | null = null;
   private last: Point | null = null;
   /** The serial whose made state was already told done; the same state is never told again. */
   private doneSerial = -1;
@@ -325,10 +371,12 @@ export class DrawSeries {
         this.open = null;
         this.serial = -1;
         this.points = 0;
+        this.startPt = null;
         this.last = null;
       }
       return;
     }
+    const isBoxShape = drawing.type === 'rectangle' || drawing.type === 'circle';
     if (this.open === null || underWay === null || underWay.serial !== this.serial) {
       if (this.open !== null) {
         const last = this.last;
@@ -338,19 +386,51 @@ export class DrawSeries {
       this.open = series;
       this.serial = underWay!.serial;
       this.points = drawing.points.length;
-      this.last = drawing.points[drawing.points.length - 1] ?? null;
+      const box = liveShapeEndpoints(drawing);
+      this.startPt = box.start;
+      this.last = box.end;
       tell({
         tool: 'draw', action: 'start', series, drawType: drawing.type as 'pen',
         look: { color: drawing.color, width: drawing.width, ...(drawing.opacity !== 1 && { opacity: drawing.opacity }), ...('fill' in drawing && drawing.fill ? { fill: drawing.fill } : {}) },
-        x: drawing.points[0]!.x, y: drawing.points[0]!.y,
+        x: box.start.x, y: box.start.y,
       });
+      if (isBoxShape) {
+        if (box.end.x !== box.start.x || box.end.y !== box.start.y) {
+          tell({ tool: 'draw', action: 'move', series, x: box.end.x, y: box.end.y });
+        }
+      } else {
+        for (let i = 1; i < drawing.points.length; i++) {
+          const pt = drawing.points[i]!;
+          tell({ tool: 'draw', action: 'move', series, x: pt.x, y: pt.y });
+        }
+      }
       return;
     }
-    const last = drawing.points[drawing.points.length - 1] ?? null;
-    if (drawing.points.length > this.points && last) {
-      tell({ tool: 'draw', action: 'move', series: this.open, x: last.x, y: last.y });
-      this.points = drawing.points.length;
-      this.last = last;
+    if (isBoxShape) {
+      const pts = drawing.points;
+      const start = this.startPt ?? pts[0]!;
+      const end = drawing.type === 'rectangle' && pts.length >= 3
+        ? pts[2]!
+        : drawing.type === 'circle' && pts.length >= 49
+          ? { x: (pts[0]!.x + pts[32]!.x) - start.x, y: (pts[16]!.y + pts[48]!.y) - start.y }
+          : (pts[pts.length - 1] ?? start);
+      if (this.last === null || end.x !== this.last.x || end.y !== this.last.y) {
+        tell({ tool: 'draw', action: 'move', series: this.open, x: end.x, y: end.y });
+        this.last = end;
+      }
+    } else {
+      const last = drawing.points[drawing.points.length - 1] ?? null;
+      if (drawing.points.length > this.points) {
+        for (let i = this.points; i < drawing.points.length; i++) {
+          const pt = drawing.points[i]!;
+          tell({ tool: 'draw', action: 'move', series: this.open, x: pt.x, y: pt.y });
+        }
+        this.points = drawing.points.length;
+        this.last = last;
+      } else if (last && (this.last === null || last.x !== this.last.x || last.y !== this.last.y)) {
+        tell({ tool: 'draw', action: 'move', series: this.open, x: last.x, y: last.y });
+        this.last = last;
+      }
     }
     if (underWay.made) {
       // The gesture is over and left its drawing on the map: the process is told done once, and
@@ -360,8 +440,9 @@ export class DrawSeries {
       this.doneSerial = underWay.serial;
       this.serial = -1;
       this.points = 0;
+      this.startPt = null;
+      const at = this.last ?? { x: 0, y: 0 };
       this.last = null;
-      const at = last ?? { x: 0, y: 0 };
       tell({ tool: 'draw', action: 'end', series: done, x: at.x, y: at.y });
     }
   }
@@ -385,7 +466,7 @@ export class DrawSeries {
 // The receiving side: other people's events into this view's own tools.
 // ---------------------------------------------------------------------------
 
-/** What one sender has open and kept on one view. */
+/** What one sender has open on one view: the process of a call, whose result mirrors elsewhere. */
 interface SenderMarks {
   /** The series under way, by number: its kind, its points so far, and what its drawing looks like. */
   readonly open: Map<number, { kind: 'measure' | 'drag' | 'draw'; shape: string; points: Point[]; cells: number; snaps: boolean; draw?: { type: LiveDrawing['type']; look: WireDrawLook } }>;
@@ -393,8 +474,6 @@ interface SenderMarks {
   stroke: LiveStroke | null;
   /** The drag ruler, for drags. */
   ruler: DragRulerView | null;
-  /** The kept measurements, by series number. */
-  readonly kept: Map<number, KeptMeasure>;
 }
 
 /** The look a measure is drawn by, as this view's own measures read it. */
@@ -416,7 +495,15 @@ class ForeignMarks {
   private readonly senders = new Map<string, SenderMarks>();
   private readonly stops: Array<() => void> = [];
 
-  constructor(private readonly view: TrackedMapView, private readonly gm: boolean) {}
+  constructor(
+    private readonly view: TrackedMapView,
+    private readonly gm: boolean,
+    private readonly onRemote?: {
+      write(id: string, measure: KeptMeasure): void;
+      remove(id: string): void;
+      isRecentLocalEdit?(id: string): boolean;
+    },
+  ) {}
 
   /** The layers, made with the viewport first appears; null while the view has none to draw into. */
   private ensure(): MeasureLayer | null {
@@ -470,13 +557,14 @@ class ForeignMarks {
     return difficultCells(mapFeatureList(levelObjects(this.view.atlasStore.getState()).mapFeatures));
   }
 
-  /** One tool call in: by tool family first, then by what happens. */
-  apply(sender: string, color: string | undefined, ev: ToolEvent): void {
+  /** One tool call in: by tool family first, then by what happens. `tier` (v4) is what this
+   * client's player may do with the measurement the call keeps (`owner`/`write`/`visible`). */
+  apply(sender: string, color: string | undefined, ev: ToolEvent, tier: 'owner' | 'write' | 'visible' = 'visible'): void {
     console.info('[e2e] foreign.apply', sender, 'tool' in ev ? ev.tool : '(all)', ev.action, 'series', 'series' in ev ? ev.series : null);
     if (this.ensure() === null) return; // No viewport yet: the event is dropped, the next one after the map loads draws.
     // A drawing's keep never arrives here: the GM makes the entity (createDrawing), and the drawing
-    // reaches everyone through scene sync. A measurement's keep DOES — the GM's broadcast of its
-    // scene facts is what players' foreign layers show.
+    // reaches everyone through scene sync. A measurement's keep DOES — it is mirrored here (v4), a
+    // local entity the client's own measure layer draws, and its popover edits by permission.
     if (ev.action === 'clear') {
       this.drop(sender);
       return;
@@ -484,29 +572,62 @@ class ForeignMarks {
     if (ev.tool === 'measure') {
       if (ev.action === 'keep') {
         const told = ev.measure;
-        // v4: a mirror of one's own measures this client's store — the echo the GM's broadcast
-        // sends back is already drawn by the local layer, and is skipped here.
-        if (this.isLocalMirror(told)) return;
-        const senderMarks = this.senders.get(sender) ?? this.begin(sender);
-        const kept: KeptMeasure = {
-          id: `${sender}:${ev.series}`, kind: 'measure', shape: told.shape, points: flatPoints(told.pts),
+        // v4: global entity id — every client holds the same id, so updates and removals land
+        // directly in place without id-mapping or content-matching guesses.
+        const id = told.id ?? `${sender}:${ev.series}`;
+        const state = this.view.atlasStore.getState();
+        const existing = state.objects.measures?.[id];
+        if (existing !== undefined) {
+          if (tier === 'owner') {
+            if (mirrorTier(id) !== 'mine') markOwnerMeasure(id);
+          } else if (tier === 'write') {
+            if (mirrorTier(id) !== 'mine') markGrantedMeasure(id);
+          } else {
+            markForeignMeasure(id);
+          }
+          if (this.onRemote?.isRecentLocalEdit?.(id)) return;
+          state.updateMeasure(id, mirrorChanges(told, color));
+          if (tier === 'owner' || tier === 'write' || mirrorTier(id) === 'mine') {
+            const updated = this.view.atlasStore.getState().objects.measures?.[id];
+            if (updated !== undefined) this.onRemote?.write(id, updated);
+          } else {
+            this.onRemote?.remove(id);
+          }
+          return;
+        }
+        const maker = told.by ?? sender;
+        const createdId = state.addMeasure({
+          id,
+          shape: told.shape,
+          points: flatPoints(told.pts),
           ...(told.width !== undefined && { width: told.width }),
           ...(told.free === true ? { walls: false as const } : {}),
           ...(told.color !== undefined ? { color: told.color } : color !== undefined ? { color } : {}),
           ...(told.effect !== undefined && { effect: told.effect }),
           ...(told.aura !== undefined && { follows: told.aura.token, aura: told.aura.reach }),
-          // The maker, not the broadcaster: the players' delete UI asks whose measure this is.
-          by: told.by ?? sender,
-        };
-        senderMarks.kept.set(ev.series, kept);
-        this.ensure()?.setKept(this.keptList());
+          ...(told.grants !== undefined && { grants: told.grants }),
+          by: maker,
+        });
+        if (createdId === null) return;
+        mirrorCameBack(createdId);
+        if (tier === 'owner') markOwnerMeasure(createdId);
+        else if (tier === 'write') markGrantedMeasure(createdId);
+        else markForeignMeasure(createdId);
+        if (tier === 'owner' || tier === 'write') {
+          const created = this.view.atlasStore.getState().objects.measures?.[createdId];
+          if (created !== undefined) this.onRemote?.write(createdId, created);
+        }
         return;
       }
       if (ev.action === 'remove') {
-        const senderMarks = this.senders.get(sender);
-        if (senderMarks) {
-          senderMarks.kept.delete(ev.series);
-          this.ensure()?.setKept(this.keptList());
+        const id = ev.id ?? `${sender}:${ev.series}`;
+        const state = this.view.atlasStore.getState();
+        const existing = state.objects.measures?.[id];
+        if (existing !== undefined) {
+          const currentTier = mirrorTier(id);
+          if ((currentTier === 'mine' || currentTier === 'owner') && existing.grants?.[GM_AUDIENCE_ID] === 'hidden') return;
+          state.deleteMeasure(id);
+          this.onRemote?.remove(id);
         }
         return;
       }
@@ -587,12 +708,20 @@ class ForeignMarks {
     }
     const state = senderMarks.open.get(ev.series);
     if (state === undefined) return;
+    const isPen = state.draw?.type === 'pen';
     if (ev.action === 'move') {
-      if (state.points.length === 1) state.points.push({ x: ev.x, y: ev.y });
+      if (isPen) state.points.push({ x: ev.x, y: ev.y });
+      else if (state.points.length === 1) state.points.push({ x: ev.x, y: ev.y });
       else state.points[state.points.length - 1] = { x: ev.x, y: ev.y };
     } else if (ev.action === 'end') {
-      if (state.points.length === 1) state.points.push({ x: ev.x, y: ev.y });
-      else state.points[state.points.length - 1] = { x: ev.x, y: ev.y };
+      if (isPen) {
+        const tail = state.points[state.points.length - 1];
+        if (!tail || tail.x !== ev.x || tail.y !== ev.y) state.points.push({ x: ev.x, y: ev.y });
+      } else if (state.points.length === 1) {
+        state.points.push({ x: ev.x, y: ev.y });
+      } else {
+        state.points[state.points.length - 1] = { x: ev.x, y: ev.y };
+      }
     }
     this.show(sender, senderMarks, ev.series, color);
     if (ev.action === 'end') {
@@ -623,8 +752,14 @@ class ForeignMarks {
     if (state.kind === 'draw') {
       const told = state.draw!;
       const stroke = senderMarks.stroke ?? (senderMarks.stroke = new LiveStroke());
+      const pts = state.points;
+      const renderedPoints = told.type === 'rectangle' && pts.length >= 2
+        ? rectangleOf(boxFrame(pts[0]!, pts[pts.length - 1]!))
+        : told.type === 'circle' && pts.length >= 2
+          ? ellipseOf(boxFrame(pts[0]!, pts[pts.length - 1]!))
+          : [...pts];
       const drawing: LiveDrawing = {
-        type: told.type, points: [...state.points], color: told.look.color, width: told.look.width,
+        type: told.type, points: renderedPoints, color: told.look.color, width: told.look.width,
         opacity: told.look.opacity ?? 1, ...('fill' in told.look && told.look.fill ? { fill: told.look.fill } : {}),
       } as LiveDrawing;
       stroke.show(this.drawingsLayer!, drawing, this.look().zoom);
@@ -659,33 +794,13 @@ class ForeignMarks {
     for (const series of [...senderMarks.open.keys()]) this.close(sender, senderMarks, series);
     senderMarks.stroke?.clear();
     senderMarks.ruler?.clear();
-    senderMarks.kept.clear();
-    this.ensure()?.setKept(this.keptList());
     this.senders.delete(sender);
   }
 
   private begin(sender: string): SenderMarks {
-    const marks: SenderMarks = { open: new Map(), stroke: null, ruler: null, kept: new Map() };
+    const marks: SenderMarks = { open: new Map(), stroke: null, ruler: null };
     this.senders.set(sender, marks);
     return marks;
-  }
-
-  private keptList(): KeptMeasure[] {
-    return [...this.senders.values()].flatMap((senderMarks) => [...senderMarks.kept.values()]);
-  }
-
-  /** Whether `told` is the echo of a kept measurement this client already holds (its own mirror): the
-   * shape and the exact points of any local one. Measures never ride the scene sync to a players'
-   * view, so every local one there is this client's own. */
-  private isLocalMirror(told: WireMeasure): boolean {
-    const measures = this.view.atlasStore.getState().objects.measures;
-    if (measures === undefined) return false;
-    for (const measure of Object.values(measures)) {
-      if (measure === undefined || measure.shape !== told.shape || measure.points.length * 2 !== told.pts.length) continue;
-      const same = measure.points.every((point, index) => told.pts[2 * index] === point.x && told.pts[2 * index + 1] === point.y);
-      if (same) return true;
-    }
-    return false;
   }
 
   private newRuler(): DragRulerView {
@@ -705,6 +820,22 @@ class ForeignMarks {
 
 function flatPoints(pts: readonly number[]): Point[] {
   return Array.from({ length: pts.length / 2 }, (_, index) => ({ x: pts[2 * index]!, y: pts[2 * index + 1]! }));
+}
+
+/** A told measurement as the changes its mirror takes: told whole, so every field not named is
+ * removed (an area that no longer says "free" stops at walls again, an aura that is gone is gone). */
+function mirrorChanges(told: WireMeasure, color: string | undefined): MeasureChanges {
+  return {
+    shape: told.shape,
+    points: flatPoints(told.pts),
+    width: told.width,
+    walls: told.free === true ? false : undefined,
+    color: told.color ?? color,
+    effect: told.effect,
+    follows: told.aura?.token,
+    aura: told.aura?.reach,
+    grants: told.grants,
+  };
 }
 
 /** The view keeps nothing of what is shown to players: no visibility bookkeeping runs on the foreign layer. */
@@ -738,9 +869,14 @@ function marksOf(tracker: ViewTracker, view: TrackedMapView, disposers: Disposer
   if (known) return known;
   // The GM reads where an area is cut by walls; a players' page asks for none of that.
   const gm = view.atlasStore.getState().isPlayerView !== true;
+  const measureSeries = new MeasureSeries();
   const marks: ViewMarks = {
-    foreign: new ForeignMarks(view, gm), // The layers build lazily, when the viewport appears.
-    measureSeries: new MeasureSeries(),
+    foreign: new ForeignMarks(view, gm, {
+      write: (id, measure) => measureSeries.ackRemote(id, measure),
+      remove: (id) => measureSeries.ackRemoved(id),
+      isRecentLocalEdit: (id) => measureSeries.isRecentLocalEdit(id),
+    }), // The layers build lazily, when the viewport appears.
+    measureSeries,
     dragSeries: new DragSeries(),
     drawSeries: new DrawSeries(),
     tells: new Set(),
@@ -815,17 +951,29 @@ export function measuresApi(tracker: ViewTracker, disposers: DisposerSet): Measu
       const tell = marks.tell;
       const beat = (): void => {
         // Measurements: the renderer's own records, as they stand now. On a players' view every
-        // kept record is this client's own mirror (measures never ride the scene sync), marked
-        // for the popover's edit gate as it appears.
+        // kept record is a mirror (measures never ride the scene sync): one whose classification
+        // is yet unset was this client's own tool's keep just now — theirs; only the ones this
+        // client edits (its own, or granted at the write tier) are told to the table — the rest
+        // are applied, never re-told.
         const measure = measureRendererOf(view.renderer as unknown);
         if (measure !== null) {
           const told = measure.measurements.get() as { live: { readonly hidden?: true; readonly shape: string; readonly points: readonly Point[] } | null; kept: readonly KeptMeasure[] };
           const live = told.live !== null && told.live.hidden !== true ? told.live as { readonly shape: string; readonly points: readonly Point[] } : null;
-          if (view.atlasStore.getState().remoteView !== null) for (const mirror of told.kept) markMirrorMeasure(mirror.id);
-          guarded('The measures could not be derived', () => marks.measureSeries.derive(live, told.kept, tell));
+          const remote = view.atlasStore.getState().remoteView !== null;
+          const own = remote
+            ? told.kept.filter((mirror) => {
+                if (mirrorTier(mirror.id) === null) markMineMeasure(mirror.id);
+                const tier = mirrorTier(mirror.id);
+                if (tier !== 'mine' && tier !== 'owner' && tier !== 'granted') return false;
+                if ((tier === 'mine' || tier === 'owner') && (mirror.hidden === true || mirror.grants?.[GM_AUDIENCE_ID] === 'hidden')) return false;
+                return true;
+              })
+            : told.kept;
+          guarded('The measures could not be derived', () => marks.measureSeries.derive(live, remote ? own : told.kept, tell));
         }
-        // Drawings: the Draw tool's own under-way, as it stands now.
-        guarded('The drawing could not be derived', () => marks.drawSeries.derive(underWayOf(view.renderer as unknown), tell));
+        // Drawings: the Draw tool's own under-way, as it stands now (only when public / non-owner visible is on).
+        const liveDraw = view.atlasStore.getState().drawTool.players ? underWayOf(view.renderer as unknown) : null;
+        guarded('The drawing could not be derived', () => marks.drawSeries.derive(liveDraw, tell));
         // The drag ruler: read where it is drawn; a change is an event, and so is its end.
         const drag = dragOf(view, view.renderer as unknown);
         const key = JSON.stringify(drag);
@@ -836,18 +984,14 @@ export function measuresApi(tracker: ViewTracker, disposers: DisposerSet): Measu
       };
       beat();
       if (marks.dragTimer === null) marks.dragTimer = setInterval(beat, DRAG_POLL_MS);
-      // A remote view's fixed drawings: the tool's writes are intercepted (a drawing rides the
-      // scene sync, so the player's side never makes the entity) and announced on the bus — told
-      // as events. Measures need no such tap: their mirrors are store entities the beat derives.
+      // A remote view's fixed drawings and texts: store writes are diffed against Scene Sync
+      // writes so player-created or player-edited annotations sync back to the GM.
       if (view.atlasStore.getState().remoteView !== null) {
-        const bus = eventBusOf(view);
-        if (bus !== null) {
-          const onMade = (data: unknown): void => {
-            guarded('A drawing signal failed', () => marks.drawSeries.tellDrawing(wireOfDrawing(data), tell));
-          };
-          bus.on('remote-drawing-made', onMade);
-          stops.push(() => { bus.off('remote-drawing-made', onMade); });
-        }
+        const initial = view.atlasStore.getState().objects;
+        const annotationSync = new AnnotationSync(initial.drawings, initial.texts);
+        stops.push(view.atlasStore.subscribe((state) => {
+          guarded('An annotation sync failed', () => annotationSync.step(view.atlasStore, state.objects.drawings, state.objects.texts, tell));
+        }));
       }
       return disposers.add(() => {
         marks.tells.delete(listener);
@@ -859,8 +1003,8 @@ export function measuresApi(tracker: ViewTracker, disposers: DisposerSet): Measu
         }
       });
     },
-    apply: (viewId, sender, color, ev): void => withView(viewId, (view, marks) => {
-      guarded('A tool event could not be applied', () => marks.foreign.apply(sender, color, ev));
+    apply: (viewId, sender, color, ev, tier): void => withView(viewId, (view, marks) => {
+      guarded('A tool event could not be applied', () => marks.foreign.apply(sender, color, ev, tier));
       // The canvas renders on demand: the foreign layer's drawing is invisible until a render is asked for.
       if (view.renderer?.getAppInstance) guarded('The render could not be requested', () => requestRender(view.renderer!.getAppInstance!() as never));
     }),
@@ -876,6 +1020,7 @@ export function measuresApi(tracker: ViewTracker, disposers: DisposerSet): Measu
       let id: string | null = null;
       guarded('The kept measurement could not be made', () => {
         id = view.atlasStore.getState().addMeasure({
+          ...(measure.id !== undefined && { id: measure.id }),
           shape: measure.shape,
           points: measure.pts.flatMap((_, index) => (index % 2 === 0 ? [{ x: measure.pts[index]!, y: measure.pts[index + 1]! }] : [])),
           ...(measure.width !== undefined && { width: measure.width }),
@@ -893,6 +1038,13 @@ export function measuresApi(tracker: ViewTracker, disposers: DisposerSet): Measu
       if (!view) return;
       guarded('The kept measurement could not be removed', () => view.atlasStore.getState().deleteMeasure(id));
     },
+    /** v4: who is at the table of `viewId` — the audience the permission editor of a kept measurement grants tiers to. */
+    setAudience: (viewId, audience, selfId): void => {
+      const view = tracker.view(viewId);
+      if (!view) return;
+      if (selfId !== undefined) setAnnotationPlayerId(selfId);
+      guarded('The audience could not be set', () => view.atlasStore.setState({ measureAudience: Object.freeze(audience.map((member) => ({ id: member.id, name: member.name }))) }));
+    },
     /** Updates the view's kept measurement `id` to `measure` (v4: an editor's change, told whole). */
     updateById: (viewId, id, measure, colorFallback): void => {
       const view = tracker.view(viewId);
@@ -908,6 +1060,7 @@ export function measuresApi(tracker: ViewTracker, disposers: DisposerSet): Measu
           effect: measure.effect,
           follows: measure.aura?.token,
           aura: measure.aura?.reach,
+          grants: measure.grants,
         });
       });
     },
@@ -935,12 +1088,14 @@ export function measuresApi(tracker: ViewTracker, disposers: DisposerSet): Measu
       if (!view) return null;
       let id: string | null = null;
       guarded('The drawing could not be made', () => {
-        const input: DrawingInput = {
+        const input: DrawingInput & { id?: string; grants?: Record<string, 'hidden' | 'visible' | 'write' | 'owner'> } = {
+          ...(drawing.id !== undefined && { id: drawing.id }),
           type: drawing.type,
           points: drawing.pts.flatMap((_, index) => (index % 2 === 0 ? [{ x: drawing.pts[index]!, y: drawing.pts[index + 1]! }] : [])),
           color: drawing.color,
           width: drawing.width,
           opacity: drawing.opacity ?? 1,
+          ...(drawing.grants !== undefined && { grants: { ...drawing.grants } }),
           by,
         };
         if (drawing.anchors !== undefined) (input as unknown as { anchors: { x: number; y: number }[] }).anchors = drawing.anchors.flatMap((_, index) => (index % 2 === 0 ? [{ x: drawing.anchors![index]!, y: drawing.anchors![index + 1]! }] : []));
@@ -953,6 +1108,43 @@ export function measuresApi(tracker: ViewTracker, disposers: DisposerSet): Measu
         id = view.atlasStore.getState().addDrawing(input);
       });
       return id;
+    },
+    createText: (viewId, by, text): string | null => {
+      const view = tracker.view(viewId);
+      if (!view) return null;
+      let id: string | null = null;
+      guarded('The text could not be made', () => {
+        const input = { ...text, by } as Parameters<ReturnType<typeof view.atlasStore.getState>['addText']>[0];
+        id = view.atlasStore.getState().addText(input);
+      });
+      return id;
+    },
+    updateAnnotations: (viewId, by, ids, changes, places): void => {
+      const view = tracker.view(viewId);
+      if (!view) return;
+      guarded('The annotations could not be updated', () => {
+        const state = view.atlasStore.getState();
+        const allowed = ids.filter((id) => gmAllowsPlayerAnnotationEdit(state.objects.drawings[id] ?? state.objects.texts[id], by));
+        if (allowed.length === 0) return;
+        const clean = restoreClearedFields(changes);
+        if (Object.keys(clean).length > 0) state.updateAnnotations(allowed, clean as never);
+        if (places) {
+          const allowedPlaces: Record<string, never> = {};
+          for (const id of allowed) {
+            if (places[id]) allowedPlaces[id] = restoreClearedFields(places[id]!) as never;
+          }
+          if (Object.keys(allowedPlaces).length > 0) state.placeAnnotations(allowedPlaces);
+        }
+      });
+    },
+    removeAnnotations: (viewId, by, ids): void => {
+      const view = tracker.view(viewId);
+      if (!view) return;
+      guarded('The annotations could not be removed', () => {
+        const state = view.atlasStore.getState();
+        const allowed = ids.filter((id) => gmAllowsPlayerAnnotationEdit(state.objects.drawings[id] ?? state.objects.texts[id], by));
+        if (allowed.length > 0) state.deleteAnnotations(allowed);
+      });
     },
     /** Says the view's own tool calls as they stand now — a reader that lost events asks for this. */
     restate: (viewId): void => withView(viewId, (view, marks) => {

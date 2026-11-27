@@ -129,7 +129,8 @@ export class MeasureInput {
 
   private readonly onPointerDown = (e: FederatedPointerEvent): void => {
     // Any other button is the viewport's, and a kept measurement's handle, a pin, door badge or light marker may have taken the press.
-    if (e.button !== 0 || isHandled(e)) return;
+    // Ctrl/Meta + drag is reserved for marquee batch-selection of kept measurements.
+    if (e.button !== 0 || isHandled(e) || e.ctrlKey || e.metaKey) return;
     const world = this.viewport.toWorld(e.global);
     const screen = { x: e.global.x, y: e.global.y };
     if (this.gesture.active) {

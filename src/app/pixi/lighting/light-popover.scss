@@ -242,7 +242,8 @@ $gap: $spacing-s;
 // Stairs' ways share it alike, and an opening's choice of open or floor.
 .atlas-light-popover--zone,
 .atlas-light-popover--stairs,
-.atlas-light-popover--opening {
+.atlas-light-popover--opening,
+.atlas-measure-popover {
   .atlas-light-popover__range > input {
     padding: 0 $spacing-s;
     text-align: start;
@@ -251,6 +252,34 @@ $gap: $spacing-s;
   .atlas-segmented {
     --atlas-segmented-radius: #{atlas-panel-inset-radius-value($gap)};
   }
+}
+
+.atlas-measure-grants__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $spacing-s;
+  padding: 2px 0;
+
+  .atlas-segmented {
+    --atlas-segmented-fit-height: 20px;
+    flex-shrink: 0;
+  }
+
+  .atlas-segmented .atlas-segmented__option {
+    padding: 1px 6px;
+    font-size: var(--font-ui-smaller);
+    white-space: nowrap;
+  }
+}
+
+.atlas-measure-grants__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
 }
 
 // A light zone's ambient light: the slider with the colour of the light beside it.
