@@ -15,10 +15,11 @@ export interface TokenPointerDeps {
   hitTest: (x: number, y: number) => string | null;
   interaction: InteractionController;
   ui: UIManager;
+  addWaypoint?: () => boolean;
 }
 
 /** The tokens as the map's pointer asks them: presses, menus and drags go to the interaction controller, hovers to it and the token UI. */
-export function tokenPointer({ store, viewport, hitTest, interaction, ui }: TokenPointerDeps): TokenPointer {
+export function tokenPointer({ store, viewport, hitTest, interaction, ui, addWaypoint }: TokenPointerDeps): TokenPointer {
   /** The resource a token of a selection of two or more draws at a point of the canvas, or null. */
   const barOnScreen = (point: { x: number; y: number }): string | null => {
     const { selectedIds, activeTool } = store.getState();
@@ -55,5 +56,6 @@ export function tokenPointer({ store, viewport, hitTest, interaction, ui }: Toke
       if (tokenIds.length > 0) interaction.handleViewportGroupDragStart(tokenIds, event);
     },
     dragging: () => interaction.isDraggingTokens(),
+    addWaypoint: () => addWaypoint?.() ?? interaction.addWaypoint(),
   };
 }

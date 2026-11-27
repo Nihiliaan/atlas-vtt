@@ -88,6 +88,8 @@ export interface TokenPointer {
   dragSelected(event: FederatedPointerEvent): void;
   /** Whether this view's pointer is dragging tokens: nothing else is hovered meanwhile. */
   dragging(): boolean;
+  /** Adds a waypoint to the measured drag path during a token drag or keyboard move; false when none is measuring. */
+  addWaypoint?(): boolean;
 }
 
 /** The frame around a selection of two or more. */

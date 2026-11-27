@@ -48,6 +48,9 @@ export function listenToViewport(pointer: MapPointer, viewport: Viewport, canvas
   };
   const onDoubleClick = (): void => pointer.doubleClick();
   const onLeave = (): void => pointer.leave();
+  const onMouseDown = (event: MouseEvent): void => {
+    if (event.button === 2 && pointer.secondaryChord()) event.preventDefault();
+  };
 
   viewport.on('pointerdown', onDown);
   viewport.on('pointermove', onMove);
@@ -56,6 +59,7 @@ export function listenToViewport(pointer: MapPointer, viewport: Viewport, canvas
   viewport.on('pointercancel', onCancel);
   canvas.addEventListener('dblclick', onDoubleClick);
   canvas.addEventListener('pointerleave', onLeave);
+  canvas.addEventListener('mousedown', onMouseDown);
   return () => {
     dropMenu();
     viewport.off('pointerdown', onDown);
@@ -65,5 +69,6 @@ export function listenToViewport(pointer: MapPointer, viewport: Viewport, canvas
     viewport.off('pointercancel', onCancel);
     canvas.removeEventListener('dblclick', onDoubleClick);
     canvas.removeEventListener('pointerleave', onLeave);
+    canvas.removeEventListener('mousedown', onMouseDown);
   };
 }

@@ -334,6 +334,7 @@ export class TokenRenderer {
       hitTest: (x, y) => this.hitTestTokens(x, y),
       interaction: this.interactionController,
       ui: this.uiManager,
+      addWaypoint: () => this.addWaypoint(),
     });
 
     // Only sync tokens if we have a valid map path
@@ -1676,6 +1677,18 @@ export class TokenRenderer {
     }));
     this.dragRuler?.end();
     endHistoryTransaction(this.store);
+  }
+
+  /** Adds a waypoint during an active token drag or keyboard-move burst; refreshes the keyboard-move timer when added. */
+  public addWaypoint(): boolean {
+    if (this.interactionController.isDraggingTokens()) return this.interactionController.addWaypoint();
+    if (!this.keyboardMove) return false;
+    const added = this.dragRuler?.addWaypoint() ?? false;
+    if (added) {
+      if (this.keyboardMove.timeout !== undefined) window.clearTimeout(this.keyboardMove.timeout);
+      this.keyboardMove.timeout = window.setTimeout(() => this.finalizeKeyboardMove(), 700);
+    }
+    return added;
   }
 
 }

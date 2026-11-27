@@ -44,10 +44,19 @@ export class MapPointer {
     if (isCtrlClick(event)) markHandled(event);
     // Held tokens take the pointer: a right-drag still pans, but nothing on the map opens its menu
     if (this.host.placing()) return;
+    if (isSecondaryPress(event) && this.layers.tokens?.addWaypoint?.()) {
+      markHandled(event);
+      return;
+    }
     const context = this.context();
     const walk = (): void => (isSecondaryPress(event) ? this.openMenu(at, context, openOnRelease) : this.takePress(at, context));
     if (this.fingerOnToken(at, context)) withFineReach(walk);
     else walk();
+  }
+
+  /** A secondary press while a primary drag is held (compatibility `mousedown`, `button === 2`). */
+  secondaryChord(): boolean {
+    return this.layers.tokens?.dragging() === true && (this.layers.tokens.addWaypoint?.() ?? false);
   }
 
   /** A move over the canvas; returns the cursor it shows, or null where the move shows nothing (tokens held or dragged). */
