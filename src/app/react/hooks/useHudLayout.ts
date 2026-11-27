@@ -43,11 +43,13 @@ export function useHudLayout(panelId: HudPanelId, defaultEdge: HudEdge = 'right'
       return;
     }
     const edge: HudEdge = layout?.edge ?? fallbackEdge;
+    const width = layout?.width ?? currentSize?.width;
+    const height = layout?.height ?? currentSize?.height;
     setLayout({
       mode: 'sidebar',
       edge,
-      width: layout?.width ?? currentSize?.width,
-      height: layout?.height ?? currentSize?.height,
+      ...(width !== undefined && { width }),
+      ...(height !== undefined && { height }),
       collapsed: false,
     });
   }, [layout, defaultEdge, setLayout]);

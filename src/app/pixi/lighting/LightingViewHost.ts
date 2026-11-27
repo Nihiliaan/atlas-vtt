@@ -79,6 +79,7 @@ export class LightingViewHost implements SceneLightingView {
   currentSight(): Sight { return this.view.currentSight(); }
   currentSoloSight(): Sight | null { return this.view.currentSoloSight(); }
   sightIsCurrent(): boolean { return this.view.sightIsCurrent(); }
+  prepareScene(): Promise<void> { return this.view.prepareScene?.() ?? Promise.resolve(); }
   lightReaches(): LightReach[] { return this.view.lightReaches(); }
   ambientLight(): AmbientLight { return this.view.ambientLight(); }
   refreshBounds(): void { this.view.refreshBounds(); }

@@ -40,6 +40,7 @@ import { SceneTabBar } from './components/SceneTabBar';
 import { LevelSwitcher } from './components/levels/LevelSwitcher';
 import { ZoomCluster } from './components/ZoomCluster';
 import { LevelLinkPopoverHost } from './components/levels/LevelLinkPopover';
+import { DoorAskPopoverHost } from '../online/gm/doors/DoorAskPopover';
 import { SceneSwitcher } from './components/scene-switcher/SceneSwitcher';
 import { presentTab as presentSceneTab } from '../services/PlayerWindowPresenter';
 import { usePresentedScene } from './hooks/usePresentedScene';
@@ -131,7 +132,7 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
 
   // Handle keyboard shortcuts for DM view
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const handleKeyDown = (e: KeyboardEvent): void => {
       if (!canRunMapHotkeys(e, view?.viewId)) return;
       if (matchesMapHotkey(e, 'help', settings)) {
         e.preventDefault(); store.getState().setHotkeyHelpOpen(true); return;
@@ -309,12 +310,15 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
           </BottomToolbarRow>
 
           {!isPlayerView && !isMapLoading && (
-            <PanelBoundary name="the level switcher">
-              <DockablePanel panelId="level-switcher" defaultEdge="left" minWidth={48} minHeight={48}>
-                <LevelSwitcher />
-              </DockablePanel>
-              <LevelLinkPopoverHost />
-            </PanelBoundary>
+            <>
+              <PanelBoundary name="the level switcher">
+                <DockablePanel panelId="level-switcher" defaultEdge="left" minWidth={48} minHeight={48}>
+                  <LevelSwitcher />
+                </DockablePanel>
+                <LevelLinkPopoverHost />
+              </PanelBoundary>
+              <PanelBoundary name="the door asks"><DoorAskPopoverHost /></PanelBoundary>
+            </>
           )}
 
           {/* Extensions' floating panels (ui.addPanel) */}

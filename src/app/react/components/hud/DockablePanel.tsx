@@ -344,12 +344,12 @@ export function DockablePanel({
       setDragRect(null);
       setLayout({
         mode: layout?.mode && layout.mode !== 'default' ? layout.mode : 'floating',
-        edge: layout?.edge,
+        ...(layout?.edge !== undefined && { edge: layout.edge }),
         x: next.x,
         y: next.y,
-        width: axis === 'x' || axis === 'xy' ? next.width : layout?.width,
-        height: axis === 'y' || axis === 'xy' ? next.height : layout?.height,
-        collapsed: layout?.collapsed,
+        ...(axis === 'x' || axis === 'xy' ? { width: next.width } : layout?.width !== undefined ? { width: layout.width } : {}),
+        ...(axis === 'y' || axis === 'xy' ? { height: next.height } : layout?.height !== undefined ? { height: layout.height } : {}),
+        ...(layout?.collapsed !== undefined && { collapsed: layout.collapsed }),
       });
     };
 

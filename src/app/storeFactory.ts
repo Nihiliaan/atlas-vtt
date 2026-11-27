@@ -25,9 +25,11 @@ import { createInitiativeActions } from './stores/initiativeSlice';
 import type { InitiativeTurnActions } from './stores/initiativeTurnActions';
 import { createInitialUIState, createUIActions, type UISlice } from './stores/uiSlice';
 import { loadDrawTool, saveDrawTool } from './services/deviceSettings';
+import { loadStabilizer, saveStabilizer } from './services/roomToolMemory';
 import { createPinnedNotePreviewActions, type PinnedNotePreviewSlice } from './stores/pinnedNotePreviewSlice';
 import { createInitialLootRollerState, createLootRollerActions, readLootRollerState, type LootRollerSlice } from './stores/lootRollerSlice';
 import { isRecord } from './utils/guards';
+import { newId, newIds } from './utils/ids';
 import { withHistory } from './stores/history';
 import { withoutCollectionWidgets } from './utils/collectionWidgets';
 import { withWidgetOff } from './utils/widgetActivation';
@@ -46,14 +48,14 @@ import { readExploredMask } from './lighting/exploredMaskCodec';
 import { clampLitThreshold, readSceneLighting } from './lighting/sceneLightingOptions';
 import { isPinLabelKind, nextPinLabel } from './tools/pinLabels';
 import { movedFolderPathOf, movedPathOf, rewriteMapReferences } from './services/renamedPaths';
-import { conditionValue, removeCondition, setConditionValue } from './utils/conditionValues';
+import { clearConditions, conditionValue, removeCondition, setConditionValue } from './utils/conditionValues';
 import { HydrationTracker } from './stores/hydrationTracker';
 import { isolateListeners } from './stores/isolatedListeners';
 import { firstLevelId, placedOnViewedLevel, placedOnViewedLevels, viewedLevelId } from './levels/sceneLevels';
 import { createSceneLevelsActions, writeExploredMask, type SceneLevelsSlice } from './stores/sceneLevelsSlice';
 import { createLevelSurfacesActions, type LevelSurfacesSlice } from './stores/levelSurfacesSlice';
 import { createMapFeaturesActions, type MapFeaturesSlice } from './stores/mapFeaturesSlice';
-import { createRoomsSlice, DEFAULT_ROOM_TOOL, type RoomsSlice } from './stores/roomsSlice';
+import { createRoomsSlice, DEFAULT_ROOM_TOOL, readRoomSizes, type RoomsSlice } from './stores/roomsSlice';
 import { createTableModeActions, type TableModeSlice } from './stores/tableModeSlice';
 import { createLiquidsActions, type LiquidsSlice } from './stores/liquidsSlice';
 import { createMeasuresActions, dropTokenAuras, type MeasuresSlice } from './stores/measuresSlice';
@@ -260,6 +262,8 @@ export interface ViewAtlasState extends ViewState {
 
   // The rooms mode's choices (from roomsSlice.ts)
   roomTool: RoomsSlice['roomTool'];
+  /** The rooms brush's and bucket's sizes of this scene; saved with the map once the GM sets them. */
+  roomSizes?: RoomsSlice['roomSizes'];
   setRoomTool: RoomsSlice['setRoomTool'];
   // The view as the players' picture on a tablet on the table (from tableModeSlice.ts)
   tableMode: TableModeSlice['tableMode'];
@@ -356,6 +360,8 @@ export interface ViewAtlasState extends ViewState {
   closeDungeonGenerator: UISlice['closeDungeonGenerator'];
   setRoofsHidden: UISlice['setRoofsHidden'];
   setSelectMore: UISlice['setSelectMore'];
+  showCombatantConditions: UISlice['showCombatantConditions'];
+  hideCombatantConditions: UISlice['hideCombatantConditions'];
   setGridSettingsOpen: UISlice['setGridSettingsOpen'];
   setDMScreenOpen: UISlice['setDMScreenOpen'];
   setDMScreenPage: UISlice['setDMScreenPage'];
@@ -490,7 +496,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
   // Keep a reference to the delayed storage so we can expose flush() on the store
   let delayedStorageRef: ReturnType<typeof createDelayedStorage> | null = null;
 
-  const createDelayedStorage = () => {
+  const createDelayedStorage = (): AtlasPersistStorage<PersistedViewState> => {
     // Create storage lazily but only ONCE to preserve debounce state
     let currentStorage: AtlasPersistStorage<PersistedViewState> | null = null;
 
@@ -591,12 +597,10 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
           
           // Collection management (not persisted)
           ...(plugin && { plugin }),
-          currentCollectionId: 'default', // Default to 'default' collection
           
           // DM screen state
           dmNotePath: null,
           
-          // Token settings
           tokenSettings: { ...DEFAULT_TOKEN_SETTINGS },
           
           // Per-store persistence control (not persisted); a remote view is never saved anywhere.
@@ -658,7 +662,6 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
             });
           },
           
-          // Set grid units
           setGridUnits: (units) => set((draft) => {
             if (draft.grid) {
               draft.grid.unitType = units.unitType;
@@ -686,7 +689,6 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
             }
           }),
           
-          // Set snap to grid
           setSnapToGrid: (snap) => set((draft) => {
             if (!draft.grid) {
               // Initialize grid with defaults if it doesn't exist
@@ -713,7 +715,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
             const ids: string[] = [];
             set((draft) => {
               for (const data of entries) {
-                const id = data.id ?? `tok_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+                const id = data.id ?? newId('tok');
                 // Normalize the image path to prevent app:// URLs
                 const imagePath = normalizeImagePath(data.imagePath);
                 const instanceNumber = computeNextInstanceNumber(draft.objects.tokens, imagePath);
@@ -727,7 +729,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
 
           // Add a new character and return its ID
           addCharacter: (data) => {
-            const id = `char_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+            const id = newId('char');
             const normalizedImagePath = normalizeImagePath(data.imagePath);
 
             const instanceNumber = computeNextInstanceNumber(get().objects.tokens, normalizedImagePath);
@@ -1051,14 +1053,13 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
             draft.dmNotePath = path;
           }),
 
-          // Token settings
           setTokenSettings: (settings) => set((draft) => {
             draft.tokenSettings = settings;
           }),
 
           // Note Pin actions
           addNotePin: (x, y, notePath, icon, options) => {
-            const id = `pin_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+            const id = newId('pin');
             set((draft) => {
               const newPin: NotePin = { 
                 id, 
@@ -1157,7 +1158,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
           // Wall actions
           // A wall, light, zone or sound is on the level the view shows, unless it names its levels (a piece of a split wall).
           addWall: (data) => {
-            const id = `wall_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+            const id = newId('wall');
             set((draft) => {
               draft.objects.walls[id] = { id, kind: 'wall', ...placedOnViewedLevels(draft), ...data };
               draft._audioDirty = true;
@@ -1190,8 +1191,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
           }),
 
           editWalls: (remove, add) => {
-            const stamp = Date.now();
-            const ids = add.map(() => `wall_${stamp}_${Math.random().toString(36).slice(2, 11)}`);
+            const ids = newIds('wall', add.length);
             if (remove.length === 0 && add.length === 0) return ids;
             set((draft) => {
               for (const id of remove) delete draft.objects.walls[id];
@@ -1233,7 +1233,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
 
           // Light actions
           addLight: (data) => {
-            const id = `light_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+            const id = newId('light');
             set((draft) => {
               draft.objects.lights[id] = { id, kind: 'light', ...placedOnViewedLevels(draft), ...data };
             });
@@ -1257,7 +1257,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
 
           // Light zones: map geometry like walls, in the order they were drawn
           addLightZone: (data) => {
-            const id = `zone_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+            const id = newId('zone');
             set((draft) => {
               // Whatever is in their place that is no record (a store filled by something else than a load) gives way.
               if (!isRecord(draft.objects.lightZones)) draft.objects.lightZones = {};
@@ -1282,7 +1282,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
 
           // Audio actions
           addAudio: (data) => {
-            const id = `audio_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+            const id = newId('audio');
             set((draft) => {
               draft.objects.audios[id] = { id, kind: 'audio', ...placedOnViewedLevels(draft), ...data };
               draft._audioDirty = true;
@@ -1345,6 +1345,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
             draft.lighting = { ...DEFAULT_SCENE_LIGHTING };
             draft.playerFrames = [];
             draft.sound = null;
+            draft.roomSizes = undefined;
             draft.exploredMask = null;
             draft.exploredMasks = undefined;
             draft.exploredEdits = 0;
@@ -1414,8 +1415,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
               return;
             }
 
-            delete token.conditions;
-            delete token.conditionValues;
+            clearConditions(token);
           }),
 
           // Kill tokens - set HP to 0
@@ -1435,8 +1435,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
               if (!token) continue;
               const resources = token.kind === 'character' ? restedResources(token, definitions) : undefined;
               if (resources) token.resources = resources;
-              delete token.conditions;
-              delete token.conditionValues;
+              clearConditions(token);
             }
           }),
 
@@ -1469,8 +1468,8 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
           ...createSceneLevelsActions(set, get),
           ...createLevelSurfacesActions(set),
           ...createMapFeaturesActions(set),
-          roomTool: DEFAULT_ROOM_TOOL,
-          ...createRoomsSlice(set),
+          roomTool: { ...DEFAULT_ROOM_TOOL, stabilize: loadStabilizer(app) },
+          ...createRoomsSlice(set, (stabilize) => saveStabilizer(app, stabilize)),
           tableMode: null,
           ...createTableModeActions(set),
           ...createLiquidsActions(set),
@@ -1535,6 +1534,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
               // Left out until the GM saves one, so files of scenes without stay as they were
               ...(state.playerFrames.length > 0 && { playerFrames: state.playerFrames }),
               ...(state.sound && { sound: state.sound }),
+              ...(state.roomSizes && { roomSizes: state.roomSizes }),
             };
           },
           
@@ -1555,6 +1555,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
               lighting: readSceneLighting(saved.lighting),
               playerFrames: readPlayerFrames(saved.playerFrames),
               sound: readSceneSound(saved.sound),
+              roomSizes: readRoomSizes(saved.roomSizes),
               exploredMask: readExploredMask(saved.exploredMask),
               // Counted per session: a file never brings one.
               exploredEdits: current.exploredEdits,
