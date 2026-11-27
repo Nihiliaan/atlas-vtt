@@ -1,0 +1,391 @@
+.atlas-hud-dockable {
+  display: contents;
+
+  &__content {
+    display: contents;
+  }
+
+  &--custom {
+    display: block;
+    position: fixed;
+    z-index: 60;
+    pointer-events: auto;
+    width: max-content;
+    height: max-content;
+
+    .atlas-hud-dockable__content {
+      display: block;
+      width: 100%;
+      height: 100%;
+
+      // 接管内部原本 position: fixed 的面板，使其跟随 DockablePanel 容器定位与缩放
+      > *:first-child {
+        position: relative !important;
+        inset: auto !important;
+        top: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        left: auto !important;
+        transform: none !important;
+        max-height: 100%;
+      }
+    }
+  }
+
+  &--sidebar {
+    transition: transform 180ms ease;
+
+    .atlas-hud-dockable__content > *:first-child {
+      width: 100%;
+      height: 100%;
+      max-height: 100% !important;
+    }
+  }
+
+  &[data-hud-ctrl='true']:not(.atlas-hud-dockable--custom) .atlas-hud-dockable__content > *:first-child,
+  &[data-hud-ctrl='true'].atlas-hud-dockable--custom {
+    cursor: grab;
+    outline: 1.5px dashed var(--interactive-accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-l);
+  }
+
+  &[data-hud-dragging='true'] {
+    z-index: 120;
+    cursor: grabbing;
+    transition: none !important;
+  }
+
+  // 主工具栏停靠在左右边缘时自适应竖排（紧凑单列，下拉箭头角标化，GM开关竖排）
+  &[data-hud-panel='main-toolbar'][data-hud-orientation='vertical'] {
+    .atlas-vtt-toolbar,
+    .atlas-main-toolbar {
+      flex-direction: column;
+      align-items: center;
+      width: 46px;
+      height: auto;
+      padding: 6px 4px;
+      gap: 4px;
+    }
+
+    .atlas-toolbar-item__content,
+    .atlas-tool-group {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+    }
+
+    // 工具组里的下拉菜单触发按钮（.atlas-tool-group__chevron）叠放在右下角，
+    // 保留 .atlas-dropdown-menu 自身正常流，避免把弹出的 .atlas-dropdown-content 压缩成 14px
+    .atlas-tool-group > .atlas-dropdown-menu {
+      position: static;
+      width: auto;
+      height: auto;
+
+      .atlas-tool-group__chevron {
+        position: absolute;
+        right: -2px;
+        bottom: -2px;
+        width: 14px !important;
+        height: 14px !important;
+        min-width: 14px !important;
+        min-height: 14px !important;
+        padding: 0 !important;
+        border-radius: 999px !important;
+        background: var(--background-primary) !important;
+        border: 1px solid var(--background-modifier-border) !important;
+        z-index: 2;
+      }
+
+      .atlas-dropdown-content {
+        min-width: 220px;
+        width: max-content;
+      }
+    }
+
+    .atlas-toolbar-end {
+      margin-left: 0;
+      margin-top: 2px;
+      display: flex;
+      justify-content: center;
+      width: 36px;
+    }
+
+    .atlas-toolbar-end .atlas-toggle {
+      transform: scale(0.72);
+      transform-origin: center;
+    }
+  }
+
+  // 前进/后退条停靠在左右边缘时直接竖向排布其按钮
+  &[data-hud-panel='undo-redo'][data-hud-orientation='vertical'] {
+    .atlas-vtt-toolbar,
+    .atlas-undo-redo-controls {
+      flex-direction: column;
+      align-items: center;
+      width: 44px;
+      height: auto;
+      padding: 6px 4px;
+      gap: 4px;
+    }
+  }
+
+  // 先攻条停靠在上下边缘时自动切换为横向排布，并将浮动操作栏适配到左右两侧
+  &[data-hud-panel='initiative-tracker']:is([data-hud-edge='top'], [data-hud-edge='bottom']) {
+    width: max-content !important;
+    max-width: calc(100vw - 32px);
+
+    .atlas-initiative-tracker {
+      width: max-content !important;
+      min-width: max-content;
+      max-width: calc(100vw - 32px);
+      height: auto !important;
+      max-height: none !important;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .atlas-initiative-panel__list {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      gap: 6px;
+      flex: 0 0 auto;
+      width: max-content !important;
+      max-width: calc(100vw - 220px);
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+
+    .atlas-initiative-card {
+      flex: 0 0 auto;
+    }
+
+    .atlas-initiative-card--tile {
+      width: 82px !important;
+      height: 82px !important;
+    }
+
+    &.atlas-initiative-tracker--named .atlas-initiative-card,
+    .atlas-initiative-tracker--named .atlas-initiative-card {
+      width: 168px !important;
+    }
+
+    // 复用 .atlas-initiative-panel--row 的原生 90° 旋转样式，仅取消 180° 倒转以保证中文直立可读
+    .atlas-initiative-panel__round {
+      transform: none !important;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      padding: 6px 4px;
+      width: auto;
+      min-width: 28px;
+      align-items: center;
+      justify-content: center;
+      border-radius: 0 var(--atlas-panel-inner-radius) var(--atlas-panel-inner-radius) 0;
+    }
+
+    .atlas-initiative-round {
+      height: 82px;
+    }
+
+    .atlas-initiative-round__label {
+      transform: none !important;
+      writing-mode: vertical-rl;
+      text-orientation: upright;
+      white-space: nowrap;
+      line-height: 1.1;
+    }
+
+    .atlas-initiative-tracker__float {
+      top: 50%;
+      bottom: auto;
+      flex-direction: column;
+      transform: translateY(-50%);
+    }
+
+    .atlas-initiative-tracker__float--top {
+      left: auto;
+      right: calc(100% + 8px);
+    }
+
+    .atlas-initiative-tracker__float--bottom {
+      left: calc(100% + 8px);
+      right: auto;
+    }
+  }
+
+  // 视图操作（更多选项）原生默认透明，拖动脱离原位或按住 Ctrl 时保持半透明可见以便定位
+  &[data-hud-panel='view-actions']:is(.atlas-hud-dockable--custom, [data-hud-ctrl='true']) .atlas-view-actions-btn {
+    opacity: 0.78;
+  }
+}
+
+.atlas-hud-ctrl-bar {
+  position: absolute;
+  top: -26px;
+  right: 0;
+  z-index: 30;
+  display: flex;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--shadow-s);
+  pointer-events: auto;
+}
+
+.atlas-hud-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--background-modifier-hover);
+    color: var(--text-normal);
+  }
+}
+
+.atlas-hud-sidebar-toggle {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 44px;
+  padding: 0;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  color: var(--text-muted);
+  cursor: pointer;
+  pointer-events: auto;
+
+  &:hover {
+    color: var(--text-normal);
+    background: var(--background-modifier-hover);
+  }
+
+  &--right {
+    left: -18px;
+    border-radius: var(--radius-m) 0 0 var(--radius-m);
+    border-right: none;
+  }
+
+  &--left {
+    right: -18px;
+    border-radius: 0 var(--radius-m) var(--radius-m) 0;
+    border-left: none;
+  }
+}
+
+.atlas-hud-resize-handle {
+  position: absolute;
+  z-index: 9;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 120ms ease;
+
+  .atlas-hud-dockable:hover &,
+  .atlas-hud-dockable[data-hud-ctrl='true'] & {
+    opacity: 1;
+  }
+
+  &--right {
+    top: 8px;
+    bottom: 12px;
+    right: -3px;
+    width: 6px;
+    cursor: ew-resize;
+  }
+
+  &--left {
+    top: 8px;
+    bottom: 12px;
+    left: -3px;
+    width: 6px;
+    cursor: ew-resize;
+  }
+
+  &--bottom {
+    left: 8px;
+    right: 12px;
+    bottom: -3px;
+    height: 6px;
+    cursor: ns-resize;
+  }
+
+  &--top {
+    left: 8px;
+    right: 12px;
+    top: -3px;
+    height: 6px;
+    cursor: ns-resize;
+  }
+
+  &--corner {
+    right: -3px;
+    bottom: -3px;
+    width: 12px;
+    height: 12px;
+    cursor: nwse-resize;
+    border-radius: 50%;
+
+    &::after {
+      content: '';
+      position: absolute;
+      right: 3px;
+      bottom: 3px;
+      width: 6px;
+      height: 6px;
+      border-right: 2px solid var(--text-muted);
+      border-bottom: 2px solid var(--text-muted);
+      border-radius: 1px;
+    }
+  }
+
+  &--corner-left {
+    left: -3px;
+    bottom: -3px;
+    width: 12px;
+    height: 12px;
+    cursor: nesw-resize;
+    border-radius: 50%;
+
+    &::after {
+      content: '';
+      position: absolute;
+      left: 3px;
+      bottom: 3px;
+      width: 6px;
+      height: 6px;
+      border-left: 2px solid var(--text-muted);
+      border-bottom: 2px solid var(--text-muted);
+      border-radius: 1px;
+    }
+  }
+}
+
+.atlas-hud-dock-preview {
+  position: fixed;
+  z-index: 110;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--interactive-accent) 18%, transparent);
+  border: 2px dashed var(--interactive-accent);
+  border-radius: var(--radius-l);
+}

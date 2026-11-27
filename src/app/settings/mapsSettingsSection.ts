@@ -41,6 +41,17 @@ export function mapsSettingsSection(settings: SettingsService): AtlasSettingSect
           slider.setLimits(0, MAX_FOG_EDGE_WIDTH, 1).setValue(settings.getFogEdge().width).onChange((width) => settings.setFogEdge({ width }));
         });
       },
+    }, {
+      name: 'Interface layout',
+      desc: 'Reset all dragged, resized, docked, or sidebar panels to their default positions.',
+      aliases: ['hud', 'layout', 'reset', 'dock', 'sidebar', 'toolbar'],
+      render: (setting) => {
+        setting.addButton((button) => {
+          button.setButtonText('Reset default layout').onClick(() => {
+            settings.resetHudLayout();
+          });
+        });
+      },
     }],
   };
 }

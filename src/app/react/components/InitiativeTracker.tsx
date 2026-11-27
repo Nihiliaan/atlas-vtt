@@ -41,6 +41,7 @@ import { useRowDrag, type RowDrag } from '../hooks/useRowDrag';
 import { useSidePile } from './useSidePile';
 import { TURN_KEY_ATTRIBUTE } from '../../initiative/motion/turnMotion';
 import type { InitiativeEntry } from '../../types/initiativeTypes';
+import { useHudPlacement } from '../../packages/components/primitives/hudPlacement';
 import { t } from '../../i18n';
 import '../../initiative/initiative-panel.scss';
 import './initiative-tracker.scss';
@@ -59,6 +60,8 @@ const OUTWARD: Outward = [1, 0];
 
 export const InitiativeTracker: React.FC = () => {
   const { app, view } = useAtlasUI();
+  const { edge: hudEdge } = useHudPlacement();
+  const isHorizontalRow = hudEdge === 'top' || hudEdge === 'bottom';
   const settings = useAtlasSettings();
   const compact = settings?.showsCompactInitiative() ?? false;
   const { layout } = useInitiativeLayout();
@@ -268,13 +271,14 @@ export const InitiativeTracker: React.FC = () => {
 
   const trackerClasses = [
     'atlas-initiative-panel atlas-initiative-tracker',
+    isHorizontalRow && 'atlas-initiative-panel--row',
     // The compact list is all names
     compact && 'atlas-initiative-tracker--named atlas-initiative-tracker--compact',
     leaving && 'atlas-initiative-tracker--leaving',
   ].filter(Boolean).join(' ');
 
   return (
-    <div ref={setRoot} className={trackerClasses}>
+    <div ref={setRoot} className={trackerClasses} data-combat-active={initiative.isActive ? 'true' : undefined}>
       {/* Its surface is a layer of its own, so the theme's ivy can lie behind it; near it, its bars show */}
       <div className="atlas-initiative-panel__surface" aria-hidden="true" />
       <div className="atlas-initiative-tracker__reach" aria-hidden="true" />

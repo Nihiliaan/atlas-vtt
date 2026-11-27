@@ -92,6 +92,7 @@ $tracker-min-height-named: $tracker-chrome-height + 140px;
 
   .atlas-initiative-tracker:hover &,
   .atlas-initiative-tracker:focus-within &,
+  .atlas-initiative-tracker[data-combat-active='true'] &,
   &:has(.atlas-initiative-tracker__btn--pressed) {
     --atlas-float-nudge: 0px;
     opacity: 1;

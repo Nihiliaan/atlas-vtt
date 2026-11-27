@@ -8,6 +8,7 @@ import type { GlobalAssetManagerService } from '../services/GlobalAssetManagerSe
 import type { ImageDisplayService } from '../services/ImageDisplayService';
 import { openPlayerWindow, presentActiveTab } from '../services/PlayerWindowPresenter';
 import { PlayerWindowService } from '../services/PlayerWindowService';
+import { SettingsService } from '../services/SettingsService';
 import { fullScreenAvailable, isPlayerWindowFullScreen, refreshPlayerWindowDisplay, setPlayerWindowFullScreen } from '../services/playerWindowDisplay';
 import { playerWindowStore } from '../stores/playerWindowStore';
 import { hasBestiaryFrontmatter } from '../services/statblockNoteSource';
@@ -154,6 +155,14 @@ function registerMapCommands(plugin: Plugin, deps: CommandDependencies): void {
     id: 'open-scene-browser',
     name: t('command.openSceneBrowser'),
     callback: () => deps.assetManager.open('scenes'),
+  });
+
+  plugin.addCommand({
+    id: 'reset-hud-layout',
+    name: 'Reset hud layout',
+    callback: () => {
+      SettingsService.forApp(plugin.app)?.resetHudLayout();
+    },
   });
 
   plugin.addCommand({

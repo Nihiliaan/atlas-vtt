@@ -30,6 +30,7 @@ import { DMScreenFromStore } from './components/DMScreen';
 import { DungeonGeneratorOverlay } from '../packages/components/dungeon-generator/DungeonGeneratorOverlay';
 import { InitiativeTracker } from './components/InitiativeTracker';
 import { DiceRollLog } from './components/dice-log/DiceRollLog';
+import { DockablePanel } from './components/hud/DockablePanel';
 import { DiceRollDisplay } from './components/dice/DiceRollDisplay';
 import { TurnAnnouncer } from './components/TurnAnnouncer';
 import { RandomTables } from './components/randomTables/RandomTablesPanel';
@@ -216,25 +217,35 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
             <div className="atlas-top-bar-start">
               {!isPlayerView && (
                 <PanelBoundary name="the scene tabs">
-                  <SceneTabBar
-                    onSwitchTab={switchTab}
-                    onCloseTab={(tabId) => { if (view) runInBackground(view.closeTab(tabId), 'Closing scene tab'); }}
-                    onMoveTab={(tabId, toIndex) => view?.moveTab(tabId, toIndex)}
-                    onAddTab={() => view?.openSceneBrowser()}
-                    onPresentTab={presentTab}
-                    presentedTabId={presentedScene?.tabId ?? null}
-                    onShowAllTabs={() => setSceneSwitcherOpen(true)}
-                  />
+                  <DockablePanel panelId="scene-tabs" defaultEdge="top" resizeAxes="x" minWidth={140} minHeight={36}>
+                    <SceneTabBar
+                      onSwitchTab={switchTab}
+                      onCloseTab={(tabId) => { if (view) runInBackground(view.closeTab(tabId), 'Closing scene tab'); }}
+                      onMoveTab={(tabId, toIndex) => view?.moveTab(tabId, toIndex)}
+                      onAddTab={() => view?.openSceneBrowser()}
+                      onPresentTab={presentTab}
+                      presentedTabId={presentedScene?.tabId ?? null}
+                      onShowAllTabs={() => setSceneSwitcherOpen(true)}
+                    />
+                  </DockablePanel>
                 </PanelBoundary>
               )}
               <div className="atlas-top-bar-start__below">
-                {!isPlayerView && <PanelBoundary name="the player window bar"><PlayerWindowBar view={view} /></PanelBoundary>}
+                {!isPlayerView && (
+                  <PanelBoundary name="the player window bar">
+                    <DockablePanel panelId="player-window-bar" defaultEdge="top" resizeAxes="x" minWidth={120} minHeight={32}>
+                      <PlayerWindowBar view={view} />
+                    </DockablePanel>
+                  </PanelBoundary>
+                )}
               </div>
             </div>
             {/* Widgets and the DM's dice rolls share the right end: the rolls stand over the widgets, in front of everything */}
             <div className="atlas-top-bar-end">
               <PanelBoundary name="the widgets">
-                <ResponsiveWidgetBar isPlayerView={isPlayerView} store={store} viewId={view?.viewId} />
+                <DockablePanel panelId="widget-bar" defaultEdge="top" resizeAxes="x" minWidth={140} minHeight={36}>
+                  <ResponsiveWidgetBar isPlayerView={isPlayerView} store={store} viewId={view?.viewId} />
+                </DockablePanel>
               </PanelBoundary>
               {!isPlayerView && <PanelBoundary name="the dice rolls"><DiceRollDisplay /></PanelBoundary>}
             </div>
@@ -242,17 +253,35 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
 
           {/* Bottom row — undo/redo docked left of the main toolbar; view actions and the shortcuts button (DM only) at the right edge */}
           <BottomToolbarRow
-            lead={!isPlayerView && <PanelBoundary name="online play's place"><OnlinePlaySlot /></PanelBoundary>}
+            lead={!isPlayerView && (
+              <PanelBoundary name="online play's place">
+                <DockablePanel panelId="online-play-slot" defaultEdge="bottom" minWidth={40} minHeight={36} resizable={false}>
+                  <OnlinePlaySlot />
+                </DockablePanel>
+              </PanelBoundary>
+            )}
             start={!isPlayerView && (
               <>
                 <OnlinePlayRoom />
-                <PanelBoundary name="undo and redo"><UndoRedoControls viewId={view?.viewId} /></PanelBoundary>
+                <PanelBoundary name="undo and redo">
+                  <DockablePanel panelId="undo-redo" defaultEdge="bottom" minWidth={68} minHeight={36} resizable={false}>
+                    <UndoRedoControls viewId={view?.viewId} />
+                  </DockablePanel>
+                </PanelBoundary>
               </>
             )}
             end={!isPlayerView && (
               <>
-                <PanelBoundary name="the view actions"><ViewActionsMenu app={app} filePath={view?.file?.path} /></PanelBoundary>
-                <PanelBoundary name="the keyboard shortcuts button"><HotkeyHelpButton /></PanelBoundary>
+                <PanelBoundary name="the view actions">
+                  <DockablePanel panelId="view-actions" defaultEdge="bottom" minWidth={40} minHeight={36} resizable={false}>
+                    <ViewActionsMenu app={app} filePath={view?.file?.path} />
+                  </DockablePanel>
+                </PanelBoundary>
+                <PanelBoundary name="the keyboard shortcuts button">
+                  <DockablePanel panelId="hotkey-help" defaultEdge="bottom" minWidth={40} minHeight={36} resizable={false}>
+                    <HotkeyHelpButton />
+                  </DockablePanel>
+                </PanelBoundary>
               </>
             )}
             above={!isPlayerView && (
@@ -272,16 +301,31 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
               </>
             )}
           >
-            <PanelBoundary name="the toolbar"><MainToolbar viewId={view?.viewId} /></PanelBoundary>
+            <PanelBoundary name="the toolbar">
+              <DockablePanel panelId="main-toolbar" defaultEdge="bottom" resizeAxes="x" minWidth={48} minHeight={44}>
+                <MainToolbar viewId={view?.viewId} />
+              </DockablePanel>
+            </PanelBoundary>
           </BottomToolbarRow>
 
           {!isPlayerView && !isMapLoading && (
-            <PanelBoundary name="the level switcher"><LevelSwitcher /><LevelLinkPopoverHost /></PanelBoundary>
+            <PanelBoundary name="the level switcher">
+              <DockablePanel panelId="level-switcher" defaultEdge="left" minWidth={48} minHeight={48}>
+                <LevelSwitcher />
+              </DockablePanel>
+              <LevelLinkPopoverHost />
+            </PanelBoundary>
           )}
 
           {/* Extensions' floating panels (ui.addPanel) */}
           <ExtensionPanels />
-          {!isPlayerView && !isMapLoading && <PanelBoundary name="the zoom buttons"><ZoomCluster /></PanelBoundary>}
+          {!isPlayerView && !isMapLoading && (
+            <PanelBoundary name="the zoom buttons">
+              <DockablePanel panelId="zoom-cluster" defaultEdge="right" minWidth={40} minHeight={84} resizable={false}>
+                <ZoomCluster />
+              </DockablePanel>
+            </PanelBoundary>
+          )}
 
           {!isPlayerView && !isMapLoading && (
             <PanelBoundary name="the scene switcher">
@@ -311,15 +355,31 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
           {!isPlayerView && <PanelBoundary name="the dungeon generator"><DungeonGeneratorOverlay /></PanelBoundary>}
 
           {/* Dice Roll Log - left side panel */}
-          <PanelBoundary name="the table log"><DiceRollLog isOpen={isDiceLogOpen} onClose={() => setDiceLogOpen(false)} /></PanelBoundary>
+          <PanelBoundary name="the table log">
+            <DockablePanel panelId="dice-log" defaultEdge="left" minWidth={240} minHeight={180}>
+              <DiceRollLog isOpen={isDiceLogOpen} onClose={() => setDiceLogOpen(false)} />
+            </DockablePanel>
+          </PanelBoundary>
 
           {/* Initiative Tracker - only for DM view */}
-          {!isPlayerView && <PanelBoundary name="the initiative tracker"><InitiativeTracker /></PanelBoundary>}
+          {!isPlayerView && (
+            <PanelBoundary name="the initiative tracker">
+              <DockablePanel panelId="initiative-tracker" defaultEdge="right" minWidth={96} minHeight={140}>
+                <InitiativeTracker />
+              </DockablePanel>
+            </PanelBoundary>
+          )}
 
           {/* Loot Roller - floating window, DM only */}
           {!isPlayerView && <PanelBoundary name="the random tables"><RandomTables /></PanelBoundary>}
           {!isPlayerView && <PanelBoundary name="the documentation"><DocsWindow /></PanelBoundary>}
-          {!isPlayerView && <PanelBoundary name="the players' glass"><GlassChip view={view} /></PanelBoundary>}
+          {!isPlayerView && (
+            <PanelBoundary name="the players' glass">
+              <DockablePanel panelId="glass-chip" defaultEdge="top" minWidth={80} minHeight={32} resizable={false}>
+                <GlassChip view={view} />
+              </DockablePanel>
+            </PanelBoundary>
+          )}
           {!isPlayerView && <PanelBoundary name="the light settings"><LightPopoverHost /><LightZonePopoverHost /><LevelSurfacePopoverHost /></PanelBoundary>}
           {!isPlayerView && <PanelBoundary name="the selection bar"><SelectionBarHost /></PanelBoundary>}
           {!isPlayerView && <PanelBoundary name="the selection's actions"><SelectionActionsBarHost /></PanelBoundary>}

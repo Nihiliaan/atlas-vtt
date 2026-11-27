@@ -6,6 +6,7 @@ import type { DiceDisplay } from '../dice3d/diceDisplay';
 import type { ExperimentalFeatureId } from '../experimental/experimentalFeatures';
 import { DEFAULT_DICE_LOOK, type DiceColour, type DiceFont } from '../dice3d/diceLook';
 import { readToolbarLayout, type StoredToolbarLayout } from '../toolbar/toolbarLayout';
+import { readHudLayouts, type StoredHudLayouts } from '../ui/hudLayout';
 import type { PlayersListEdge } from '../initiative/initiativeLayout';
 import { DEFAULT_DUNGEON_GENERATOR_SETTINGS, type DungeonGeneratorSettings } from '../dungeons/generatorSettings';
 import { DEFAULT_SOUND_SETTINGS, type SoundSettings } from './soundSettings';
@@ -88,6 +89,8 @@ export interface AtlasSettings {
   experimental: Partial<Record<ExperimentalFeatureId, boolean>>;
   /** The GM's toolbar layout, only what differs from the default; read with `getToolbarLayout`. */
   toolbar: StoredToolbarLayout;
+  /** Per-panel HUD floating/docked/sidebar positions and sizes; read with `getHudLayout`. */
+  hudLayout?: StoredHudLayouts;
   /** Whether the bars along the bottom and the level switcher show only while the pointer is near them; unset, always shown. Read with `isToolbarAutoHide`. */
   toolbarAutoHide?: boolean;
   /** The dungeon generator's style, view and last tags. Read with `getDungeonGenerator`. */
@@ -212,6 +215,7 @@ export function readStoredSettings(stored: unknown, inputMode: NavigationInputMo
       navigation: { inputMode },
       experimental: isRecord(record.experimental) ? merged.experimental : {},
       toolbar: readToolbarLayout(record.toolbar),
+      hudLayout: readHudLayouts(record.hudLayout),
       tableTv: readTableTvSettings(record.tableTv),
       hiddenStarterOffers: readIdList(record.hiddenStarterOffers),
       hiddenSoundOffers: readIdList(record.hiddenSoundOffers),

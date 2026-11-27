@@ -10,6 +10,7 @@ import { isDiceDisplay, type DiceDisplay } from '../dice3d/diceDisplay';
 import type { ExperimentalFeatureId } from '../experimental/experimentalFeatures';
 import { DEFAULT_DICE_LOOK, isDiceColour, isDiceFont, type DiceLook } from '../dice3d/diceLook';
 import { readToolbarLayout, type StoredToolbarLayout } from '../toolbar/toolbarLayout';
+import { readHudPanelLayout, type HudPanelLayout, type StoredHudLayouts } from '../ui/hudLayout';
 import {
   DEFAULT_SETTINGS,
   isRecord,
@@ -580,6 +581,41 @@ export class SettingsService {
   setToolbarAutoHide(on: boolean): void {
     if (this.isToolbarAutoHide() === on) return;
     this.settings.toolbarAutoHide = on;
+    this.commit();
+  }
+
+  /** 读取指定 HUD 面板的自定义布局（未设置则返回 undefined）。 */
+  getHudLayout(panelId: string): HudPanelLayout | undefined {
+    return this.settings.hudLayout?.[panelId];
+  }
+
+  /** 读取全部 HUD 面板的自定义布局。 */
+  getAllHudLayouts(): StoredHudLayouts {
+    return this.settings.hudLayout ?? {};
+  }
+
+  /** 更新单个 HUD 面板布局（传 `default` 或 `undefined` 时移除该面板自定义配置）。 */
+  setHudLayout(panelId: string, next: HudPanelLayout | undefined): void {
+    const current = this.settings.hudLayout ?? {};
+    const parsed = next ? readHudPanelLayout(next) : undefined;
+    const prev = current[panelId];
+    if (JSON.stringify(prev) === JSON.stringify(parsed)) return;
+    const updated: StoredHudLayouts = { ...current };
+    if (parsed) updated[panelId] = parsed;
+    else delete updated[panelId];
+    this.settings.hudLayout = updated;
+    this.commit();
+  }
+
+  /** 重置单个或全部 HUD 面板布局。 */
+  resetHudLayout(panelId?: string): void {
+    if (panelId) {
+      this.setHudLayout(panelId, undefined);
+      return;
+    }
+    const current = this.settings.hudLayout;
+    if (!current || Object.keys(current).length === 0) return;
+    this.settings.hudLayout = {};
     this.commit();
   }
 
