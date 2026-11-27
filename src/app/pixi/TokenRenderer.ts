@@ -1611,6 +1611,7 @@ export class TokenRenderer {
     rulerTokenId: string;
     /** The ruler token's snapped path, from its start through every step. */
     path: Point[];
+    lastDir: { dx: number; dy: number } | null;
     timeout: number | undefined;
   } | null = null;
 
@@ -1637,7 +1638,7 @@ export class TokenRenderer {
       for (const id of dragIds) initialPositions[id] = { x: tokens[id]!.x, y: tokens[id]!.y };
       beginHistoryTransaction(this.store);
       const rulerTokenId = dragIds[0]!;
-      this.keyboardMove = { dragIds, initialPositions, rulerTokenId, path: [{ ...initialPositions[rulerTokenId]! }], timeout: undefined };
+      this.keyboardMove = { dragIds, initialPositions, rulerTokenId, path: [{ ...initialPositions[rulerTokenId]! }], lastDir: null, timeout: undefined };
       this.dragRuler?.begin(rulerTokenId, initialPositions[rulerTokenId]!);
     }
     const move = this.keyboardMove;
@@ -1650,6 +1651,10 @@ export class TokenRenderer {
       : target;
     if (Math.abs(next.x - from.x) < 0.5 && Math.abs(next.y - from.y) < 0.5) return false;
     const step = { x: next.x - from.x, y: next.y - from.y };
+    if (move.lastDir !== null && (move.lastDir.dx !== dx || move.lastDir.dy !== dy)) {
+      this.dragRuler?.addWaypoint();
+    }
+    move.lastDir = { dx, dy };
     move.path.push(next);
 
     this.store.getState().setTokenPositions(move.dragIds.map(id => {
