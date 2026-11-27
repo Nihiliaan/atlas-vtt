@@ -1,4 +1,5 @@
 import type { Plugin } from 'obsidian';
+import type { AtlasApi as PublicAtlasApi } from '../../app/api/apiTypes';
 import type { AtlasCapability, Disposer, ViewId } from './common';
 import type { LightingApi } from './lighting';
 import type { MeasuresApi } from './measures';
@@ -15,7 +16,7 @@ import type { ViewInfo, ViewsApi } from './views';
 export type ConnectingPlugin = Pick<Plugin, 'manifest' | 'register'>;
 
 /** `app.plugins.plugins['atlas-vtt'].api`, set once Atlas's storage and asset index are ready. */
-export interface AtlasApi {
+export interface AtlasApi extends PublicAtlasApi {
   /** Semver of this API, e.g. "1.0.0"; independent of Atlas's own version. */
   readonly version: string;
   has(capability: AtlasCapability): boolean;

@@ -1,4 +1,6 @@
 import type { App } from 'obsidian';
+import { createAtlasApi } from '../app/api/atlasApi';
+import { appearanceSettings, tokenOverlays } from '../app/api/extensionPoints';
 import { DisposerSet } from './disposers';
 import { ApiEvents } from './events';
 import type { ExtensionScope } from './extension';
@@ -8,6 +10,7 @@ import { API_VERSION } from './version';
 
 export interface ApiHostOptions {
   app: App;
+  atlasVersion?: string;
   capabilities: readonly AtlasCapability[];
   build(scope: ExtensionScope): AtlasExtension;
 }
@@ -26,6 +29,7 @@ export class AtlasApiHost {
   constructor(private readonly options: ApiHostOptions) {
     const capabilities: ReadonlySet<AtlasCapability> = new Set(options.capabilities);
     this.api = Object.freeze({
+      ...createAtlasApi(options.atlasVersion ?? ''),
       version: API_VERSION,
       has: (capability: AtlasCapability): boolean => capabilities.has(capability),
       connect: (plugin: ConnectingPlugin): AtlasExtension => this.connect(plugin),
@@ -49,6 +53,8 @@ export class AtlasApiHost {
     this.events.emit('unload');
     for (const { disposers } of this.connected.values()) disposers.disposeAll();
     this.connected.clear();
+    appearanceSettings.clear();
+    tokenOverlays.clear();
     this.link.host = null;
     this.options.app.workspace.trigger('atlas-vtt:api-unload');
   }

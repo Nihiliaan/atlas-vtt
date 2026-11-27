@@ -30,6 +30,7 @@ export class ExtensionApiPublisher {
     let services!: ApiServices;
     const host = new AtlasApiHost({
       app: this.plugin.app,
+      atlasVersion: this.plugin.manifest?.version ?? '',
       capabilities: LANDED_CAPABILITIES,
       build: (scope) => buildExtension(scope, services),
     });
