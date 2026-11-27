@@ -2,6 +2,7 @@
 
 import { firstLevelId, hasLevels, onLevel, placedOnViewedLevel, viewedLevelId } from '../levels/sceneLevels';
 import { aurasOf, dropAurasOf, type AuraHolder } from '../measure/auraUpkeep';
+import { removeObjectsIn } from './sceneObjectWrites';
 import { MAX_MEASURES, type KeptMeasure, type MeasureChanges, type MeasureInput } from '../measure/measureTypes';
 import type { ViewState } from '../types/viewState';
 import type { Point } from '../types/visionTypes';
@@ -50,7 +51,6 @@ export function dropTokenAuras(draft: { objects: AuraHolder; measurePopover: str
   if (draft.measurePopover !== null && gone.includes(draft.measurePopover)) draft.measurePopover = null;
   if (draft.selectedMeasureIds && gone.length > 0) draft.selectedMeasureIds = draft.selectedMeasureIds.filter((id) => !gone.includes(id));
 }
-
 type ImmerSet = (fn: (draft: MeasuresDraft) => void) => void;
 
 /** Whether an entry of the record lies on `levelId`: one that is no object (a file is kept as it came) where unset objects are. */
@@ -146,10 +146,9 @@ export function createMeasuresActions(set: ImmerSet): MeasuresSlice {
     }),
 
     clearMeasures: () => set((draft) => {
-      const record = draft.objects.measures;
       const gone = idsOnViewedLevel(draft);
-      if (!record || gone.length === 0) return;
-      for (const id of gone) delete record[id];
+      if (gone.length === 0) return;
+      removeObjectsIn(draft, gone, 'go');
       if (draft.measurePopover !== null && gone.includes(draft.measurePopover)) draft.measurePopover = null;
       draft.selectedMeasureIds = draft.selectedMeasureIds.filter((id) => !gone.includes(id));
     }),
@@ -163,8 +162,7 @@ export function createMeasuresActions(set: ImmerSet): MeasuresSlice {
           const first = aurasOf(draft.objects.measures, new Set([tokenId]))[0];
           const known = first === undefined ? undefined : draft.objects.measures?.[first];
           if (!(aura > 0)) {
-            if (first !== undefined) delete draft.objects.measures?.[first];
-            if (first !== undefined && draft.measurePopover === first) draft.measurePopover = null;
+            if (first !== undefined) removeObjectsIn(draft, [first], 'go');
           } else if (known) {
             Object.assign(known, { aura, points });
           } else {

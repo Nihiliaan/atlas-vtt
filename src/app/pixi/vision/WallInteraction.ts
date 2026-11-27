@@ -111,7 +111,7 @@ export class WallInteraction {
         // Nor does the grid put the end on the far end of a wall that moves with it, which would shrink that wall to a point.
         to = drag.farEnds.some((far) => far.x === snapped.x && far.y === snapped.y) ? point : snapped;
       }
-      for (const end of drag.ends) state.updateWall(end.wallId, { [end.end]: to });
+      for (const end of drag.ends) state.patchObject('walls', end.wallId, { [end.end]: to });
       return;
     }
     const line = this.lineDrag;
@@ -129,7 +129,7 @@ export class WallInteraction {
     const shift = line.snap ? line.snap.delta(line.pressedAt, pointer) : { x: pointer.x - line.pressedAt.x, y: pointer.y - line.pressedAt.y };
     const state = this.store.getState();
     for (const [id, origin] of line.origins) {
-      state.updateWall(id, { p1: { x: origin.p1.x + shift.x, y: origin.p1.y + shift.y }, p2: { x: origin.p2.x + shift.x, y: origin.p2.y + shift.y } });
+      state.patchObject('walls', id, { p1: { x: origin.p1.x + shift.x, y: origin.p1.y + shift.y }, p2: { x: origin.p2.x + shift.x, y: origin.p2.y + shift.y } });
     }
   }
 
@@ -153,7 +153,7 @@ export class WallInteraction {
     this.drag = null;
     if (!drag?.moved) return;
     const state = this.store.getState();
-    for (const end of drag.ends) state.updateWall(end.wallId, { [end.end]: drag.joint });
+    for (const end of drag.ends) state.patchObject('walls', end.wallId, { [end.end]: drag.joint });
     abandonHistoryTransaction(this.store);
   }
 
@@ -178,15 +178,12 @@ export class WallInteraction {
 
   private deleteSelection(): void {
     this.keepShownSelection();
+    this.store.getState().removeObjects([...this.selectedWallIds, ...this.selectedLightIds]);
     if (this.selectedWallIds.size > 0) {
-      this.store.getState().deleteWalls(Array.from(this.selectedWallIds));
       this.selectedWallIds.clear();
       this.wallRenderer.setSelectedWalls([]);
     }
     if (this.selectedLightIds.size > 0) {
-      for (const id of this.selectedLightIds) {
-        this.store.getState().deleteLight(id);
-      }
       this.selectedLightIds.clear();
       this.onLightSelection([]);
     }
@@ -238,7 +235,7 @@ export class WallInteraction {
           updates.closed = true;
         }
       }
-      state.updateWall(id, updates);
+      state.patchObject('walls', id, updates);
     }));
     this.wallRenderer.forceRedraw();
   }
@@ -247,7 +244,7 @@ export class WallInteraction {
   updateSelected(changes: Partial<Pick<WallSegment, 'direction' | 'blocks' | 'limited'>>): void {
     this.keepShownSelection();
     const state = this.store.getState();
-    runHistoryTransaction(this.store, () => this.selectedWallIds.forEach((id) => state.updateWall(id, changes)));
+    runHistoryTransaction(this.store, () => this.selectedWallIds.forEach((id) => state.patchObject('walls', id, changes)));
     this.wallRenderer.forceRedraw();
   }
 

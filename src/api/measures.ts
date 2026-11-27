@@ -1143,7 +1143,7 @@ export function measuresApi(tracker: ViewTracker, disposers: DisposerSet): Measu
       guarded('The annotations could not be removed', () => {
         const state = view.atlasStore.getState();
         const allowed = ids.filter((id) => gmAllowsPlayerAnnotationEdit(state.objects.drawings[id] ?? state.objects.texts[id], by));
-        if (allowed.length > 0) state.deleteAnnotations(allowed);
+        if (allowed.length > 0) state.removeObjects(allowed);
       });
     },
     /** Says the view's own tool calls as they stand now — a reader that lost events asks for this. */

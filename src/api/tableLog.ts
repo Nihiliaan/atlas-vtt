@@ -1,6 +1,6 @@
 import type { App } from 'obsidian';
 import { DEFAULT_DICE_RULES } from '../app/gameSystems/diceRules';
-import type { SceneState, SceneStore } from '../app/online/gm/atlasView.ts';
+import type { ObservedStore, SceneState, SceneStore } from '../app/online/gm/atlasView.ts';
 import { sharedRoll } from '../app/online/gm/RollShare.ts';
 import { TableLog } from '../app/online/gm/log/TableLog.ts';
 import { TableLogMount } from '../app/online/gm/log/TableLogMount.ts';
@@ -17,7 +17,7 @@ import type {
 import type { ExtensionScope } from './extension';
 import type { ViewTracker } from './viewTracker';
 
-function asSceneStore(store: ViewAtlasStore): SceneStore {
+function asSceneStore(store: ViewAtlasStore): SceneStore & ObservedStore {
   return {
     getState: () => store.getState() as unknown as SceneState,
     setState: (recipe) => {
