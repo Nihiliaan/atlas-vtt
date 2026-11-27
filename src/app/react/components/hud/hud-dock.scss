@@ -18,8 +18,10 @@
       width: 100%;
       height: 100%;
 
-      // 接管内部原本 position: fixed 的面板，使其跟随 DockablePanel 容器定位与缩放
-      > *:first-child {
+      // 接管内部原本 position: fixed / absolute 的面板（含槽位内嵌面板），使其跟随 DockablePanel 容器定位与缩放
+      > *:first-child,
+      .atlas-online-log--floating,
+      .atlas-player-initiative {
         position: relative !important;
         inset: auto !important;
         top: auto !important;
@@ -29,7 +31,29 @@
         transform: none !important;
         max-height: 100%;
       }
+
+      [data-hud-slot='true'],
+      .atlas-online-log-host,
+      .atlas-player-initiative-container,
+      .atlas-online-log-tab-host {
+        position: relative !important;
+        inset: auto !important;
+        width: 100%;
+        height: 100%;
+        transform: none !important;
+      }
+
+      .atlas-online-log--floating {
+        width: 100% !important;
+        height: 100% !important;
+        max-width: none !important;
+        max-height: none !important;
+      }
     }
+  }
+
+  &:not(.atlas-hud-dockable--custom) [data-hud-slot='true'] {
+    display: contents;
   }
 
   &--sidebar {
@@ -43,11 +67,17 @@
   }
 
   &[data-hud-ctrl='true']:not(.atlas-hud-dockable--custom) .atlas-hud-dockable__content > *:first-child,
+  &[data-hud-ctrl='true']:not(.atlas-hud-dockable--custom) .atlas-hud-dockable__content [data-hud-slot='true'] :is(.atlas-online-log, .atlas-online-log-tab, .atlas-player-initiative),
   &[data-hud-ctrl='true'].atlas-hud-dockable--custom {
     cursor: grab;
     outline: 1.5px dashed var(--interactive-accent);
     outline-offset: 2px;
     border-radius: var(--radius-l);
+  }
+
+  // 玩家端先攻条默认 pointer-events: none（只读穿透画布），按住 Ctrl 时恢复可交互以支持拖拽
+  &[data-hud-ctrl='true'][data-hud-panel='player-initiative'] .atlas-player-initiative {
+    pointer-events: auto !important;
   }
 
   &[data-hud-dragging='true'] {
@@ -133,12 +163,13 @@
     }
   }
 
-  // 先攻条停靠在上下边缘时自动切换为横向排布，并将浮动操作栏适配到左右两侧
-  &[data-hud-panel='initiative-tracker']:is([data-hud-edge='top'], [data-hud-edge='bottom']) {
+  // GM 端与玩家端先攻条停靠在上下边缘时共用同一套横向排布、直立中文与右侧渐变遮罩样式
+  &:is([data-hud-panel='initiative-tracker'], [data-hud-panel='player-initiative']):is([data-hud-edge='top'], [data-hud-edge='bottom']) {
     width: max-content !important;
     max-width: calc(100vw - 32px);
 
-    .atlas-initiative-tracker {
+    .atlas-initiative-tracker,
+    .atlas-player-initiative {
       width: max-content !important;
       min-width: max-content;
       max-width: calc(100vw - 32px);
@@ -171,22 +202,36 @@
       height: 82px !important;
     }
 
-    &.atlas-initiative-tracker--named .atlas-initiative-card,
     .atlas-initiative-tracker--named .atlas-initiative-card {
       width: 168px !important;
     }
 
-    // 复用 .atlas-initiative-panel--row 的原生 90° 旋转样式，仅取消 180° 倒转以保证中文直立可读
-    .atlas-initiative-panel__round {
+    // 复用 .atlas-initiative-panel--row 的原生 90° 旋转样式，取消 180° 倒转以保证中文直立可读
+    .atlas-initiative-panel__round,
+    .atlas-initiative-round__label {
       transform: none !important;
       writing-mode: vertical-rl;
       text-orientation: upright;
+    }
+
+    // 同步翻转右侧渐变遮罩与右圆角
+    .atlas-initiative-panel__round {
       padding: 6px 4px;
       width: auto;
       min-width: 28px;
       align-items: center;
       justify-content: center;
       border-radius: 0 var(--atlas-panel-inner-radius) var(--atlas-panel-inner-radius) 0;
+      background: linear-gradient(
+        to right,
+        transparent,
+        rgb(0 0 0 / 0.07) 10%,
+        rgb(0 0 0 / 0.21) 24%,
+        rgb(0 0 0 / 0.43) 42%,
+        rgb(0 0 0 / 0.66) 60%,
+        rgb(0 0 0 / 0.8) 78%,
+        rgb(0 0 0 / 0.82)
+      );
     }
 
     .atlas-initiative-round {
@@ -194,9 +239,6 @@
     }
 
     .atlas-initiative-round__label {
-      transform: none !important;
-      writing-mode: vertical-rl;
-      text-orientation: upright;
       white-space: nowrap;
       line-height: 1.1;
     }

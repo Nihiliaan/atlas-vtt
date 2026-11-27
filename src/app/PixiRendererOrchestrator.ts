@@ -647,7 +647,14 @@ export class PixiRendererOrchestrator { // Renamed class
   private startRemoteLighting(): void {
     const viewport = this.viewport;
     if (!viewport) return;
-    const policy = controlledSightPolicyFor((id) => this.store.getState().remoteView?.movableTokenIds.includes(id) ?? false);
+    const hasSight = (id: string): boolean => {
+      const rv = this.store.getState().remoteView;
+      if (!rv) return false;
+      if (rv.sightTokenIds !== null) return rv.sightTokenIds.includes(id);
+      if (Object.hasOwn(rv.tokenPermissions, id)) return (rv.tokenPermissions[id]! & 1) !== 0;
+      return rv.movableTokenIds.includes(id);
+    };
+    const policy = controlledSightPolicyFor(hasSight);
     this.remotePolicy = policy;
     const quality = settingsLightingQuality(SettingsService.forApp(this.obsApp));
     this.remoteLighting = createSceneLighting({
@@ -659,6 +666,7 @@ export class PixiRendererOrchestrator { // Renamed class
       bounds: () => this.remoteMap?.worldRect ?? null,
       albedo: () => null,
       ...(quality && { quality }),
+      onSightChange: () => this.tokenRenderer?.refreshPlayerSight(),
       paceStamps: true,
       sightPolicies: { gm: policy, player: policy },
     });
@@ -666,7 +674,14 @@ export class PixiRendererOrchestrator { // Renamed class
     this.remoteLighting.modeLayer.visible = true;
     // Tokens handed to the player (or taken back) rebuild the sight their picture is worked from.
     this.stopFollowingControlled = this.store.subscribe((state, previous) => {
-      if (state.remoteView?.movableTokenIds !== previous.remoteView?.movableTokenIds) this.remoteLighting?.refreshBounds();
+      if (
+        state.remoteView?.sightTokenIds !== previous.remoteView?.sightTokenIds
+        || state.remoteView?.tokenPermissions !== previous.remoteView?.tokenPermissions
+        || state.remoteView?.movableTokenIds !== previous.remoteView?.movableTokenIds
+      ) {
+        this.remoteLighting?.refreshBounds();
+        this.tokenRenderer?.refreshPlayerSight();
+      }
     });
   }
 

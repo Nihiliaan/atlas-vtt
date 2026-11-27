@@ -84,10 +84,11 @@ export class TableLogMount {
   /** Stands in Atlas's interface layer, the tab below the scene tabs, again if Atlas rebuilt it. */
   place(): void {
     const layer = this.container.querySelector<HTMLElement>(ATLAS_UI) ?? this.container;
-    if (this.host.parentElement !== layer) layer.append(this.host);
-    const belowTabs = layer.querySelector<HTMLElement>(BELOW_TABS);
-    if (belowTabs === null) this.tabHost.remove();
-    else if (this.tabHost.parentElement !== belowTabs) belowTabs.append(this.tabHost);
+    const hostSlot = layer.querySelector<HTMLElement>('.atlas-online-log-slot') ?? layer;
+    if (this.host.parentElement !== hostSlot) hostSlot.append(this.host);
+    const tabSlot = layer.querySelector<HTMLElement>('.atlas-online-log-tab-slot') ?? layer.querySelector<HTMLElement>(BELOW_TABS);
+    if (tabSlot === null) this.tabHost.remove();
+    else if (this.tabHost.parentElement !== tabSlot) tabSlot.append(this.tabHost);
   }
 
   /** Draws anew: the table went offline or came back. */

@@ -52,6 +52,10 @@ export interface RemoteLightingInput {
 
 export interface RemotePlayerState {
   movableTokenIds: readonly string[];
+  /** Tokens whose sight this player receives; omitted by older callers (falls back to `movableTokenIds`). */
+  sightTokenIds?: readonly string[];
+  /** Per-token 4-bit orthogonal permission mask (`1=sight, 2=inspect, 4=edit, 8=move`). */
+  tokenPermissions?: Readonly<Record<string, number>>;
   measurement: RemoteMeasurementInput;
   /**
    * Stand-ins the GM's projection decided on; players never receive the GM's definitions. Decided per token: a resource

@@ -19,7 +19,7 @@ import { updateRemoteView, type RemoteViewState } from './remoteViewState';
 import { sameValue } from '../utils/sameValue';
 
 /** The parts of the remote view's state that `setPlayer` writes. */
-const PLAYER_PARTS = ['movableTokenIds', 'measurement', 'conditions', 'resources', 'initiativeRules', 'initiativeHealth'] as const;
+const PLAYER_PARTS = ['movableTokenIds', 'sightTokenIds', 'tokenPermissions', 'measurement', 'conditions', 'resources', 'initiativeRules', 'initiativeHealth'] as const;
 type PlayerParts = Pick<RemoteViewState, typeof PLAYER_PARTS[number]>;
 
 /** What the scene part needs of the remote map view. */
@@ -82,6 +82,8 @@ export class RemoteViewScene {
     if (!current) return;
     const given: PlayerParts = {
       movableTokenIds: state.movableTokenIds,
+      sightTokenIds: state.sightTokenIds ?? null,
+      tokenPermissions: state.tokenPermissions ?? {},
       measurement: state.measurement,
       conditions: state.tokenUi.conditions,
       resources: state.tokenUi.resources,

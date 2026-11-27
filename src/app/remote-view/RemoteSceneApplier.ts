@@ -88,9 +88,9 @@ class KeptCopy<T> {
   }
 }
 
-/** A remote token's links into a vault are not this vault's: the view never reads the player's own notes by them. */
+/** A remote token's links into a vault and GM lock secrets are not the player's: strip them. */
 function withoutVaultLinks(token: TokenEntity): TokenEntity {
-  const { notePath: _note, statblockPath: _statblock, ...rest } = token as TokenEntity & { notePath?: string; statblockPath?: string };
+  const { notePath: _note, statblockPath: _statblock, lock: _lock, ...rest } = token as TokenEntity & { notePath?: string; statblockPath?: string; lock?: unknown };
   return rest;
 }
 

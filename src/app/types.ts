@@ -106,6 +106,22 @@ export interface BaseToken extends OnOneLevel {
    * older version, which draws it, shows it off to the side. `undefined` clears it when patched.
    */
   offMap?: true | undefined;
+  /**
+   * O(1) capability lock for online sessions: a random secret and 4 per-permission epochs
+   * (`sight`, `inspect`, `edit`, `move`). Revoking a permission bumps its epoch, invalidating
+   * previously issued keys without storing any player list on the token.
+   */
+  lock?: TokenPermissionLock;
+}
+
+export interface TokenPermissionLock {
+  readonly secret: string;
+  readonly epochs: {
+    readonly sight: number;
+    readonly inspect: number;
+    readonly edit: number;
+    readonly move: number;
+  };
 }
 
 /**

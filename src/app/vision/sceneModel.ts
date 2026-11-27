@@ -135,7 +135,8 @@ export class SceneModelBuilder {
     const tokens = this.sightTokens.read(state);
     const rules = sightRules?.();
     // Read from every level: a token on another floor switching vision on or off changes this level's sight.
-    const hasVision = sceneHasVision(everyLevelObjects(state).tokens);
+    // In a remote view (`options.policies` set), a player with no sight-permitted tokens must see nothing (`NO_SIGHT`), never `SEES_ALL`.
+    const hasVision = Boolean(this.options.policies) || sceneHasVision(everyLevelObjects(state).tokens);
     const last = this.built;
     const sameReach = last?.reach.width === reach.width && last.reach.height === reach.height;
     const rest = this.restsAt();

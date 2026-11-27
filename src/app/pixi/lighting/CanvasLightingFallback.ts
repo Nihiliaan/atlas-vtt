@@ -1,4 +1,4 @@
-import { GM_SIGHT_POLICY, PLAYER_SIGHT_POLICY, sceneHasVision } from '../../vision/tokenSightPolicy';
+import { GM_SIGHT_POLICY, PLAYER_SIGHT_POLICY, sceneHasVision, type SightPolicy } from '../../vision/tokenSightPolicy';
 import { selectSight } from '../../vision/selectSight';
 import { soloPolicyFor, soloSightOf } from '../../vision/soloSight';
 import type { Viewport } from 'pixi-viewport';
@@ -46,6 +46,8 @@ export interface CanvasLightingDeps {
   rules?: () => SightRules;
   /** What the tokens see, or what sight goes by (tokens, walls, lighting, rules), changed. */
   onSightChange?: () => void;
+  /** Whose pictures the view builds, where they are not the GM's and the players' own (a remote view). */
+  sightPolicies?: { gm?: SightPolicy; player?: SightPolicy };
   /**
    * Asks for a render of the stage (`requestRender`). The black is composed only while the
    * players' view shows it, so a change of it in the GM's view leaves the stage as it was, and
@@ -141,7 +143,7 @@ export class CanvasLightingFallback implements SceneLightingView {
     const rules = this.deps.rules?.();
     const measurement = this.deps.measurement();
     const held = heldForSight(state);
-    const hasVision = sceneHasVision(mapTokens(everyLevelObjects(state)));
+    const hasVision = Boolean(this.deps.sightPolicies) || sceneHasVision(mapTokens(everyLevelObjects(state)));
     const inputs = [state.lighting, mapTokens(levelObjects(state)), hasVision, levelObjects(state).walls, levelObjects(state).lights, state.grid, held, rules, bounds?.width, bounds?.height, measurement.unitDistance, state.levels, state.viewedLevel, everyLevelObjects(state).levelSurfaces, levelObjects(state).measures, measurement.coneAngle, state.soloViewTokenId];
     if (inputs.every((input, i) => input === this.inputs[i]) && inputs.length === this.inputs.length) return;
     this.inputs = inputs;
@@ -163,11 +165,13 @@ export class CanvasLightingFallback implements SceneLightingView {
     const dark = activeLights(levelObjects(state).lights, tokens, state.lighting.ambient, kept).filter((light) => light.emission.darkness).map((light) => engineLight(light, scale));
     // The same list while there is no darkness, so whoever compares it finds it unchanged.
     this.reaches = dark.length > 0 ? this.darknessReaches.sync(dark, walls) : NO_REACHES;
-    const sources = sourcesInDarkness(sightSources(tokens, scale, bounds, rules, GM_SIGHT_POLICY), FULL_DAYLIGHT, this.reaches);
+    const gmPolicy = this.deps.sightPolicies?.gm ?? GM_SIGHT_POLICY;
+    const playerPolicy = this.deps.sightPolicies?.player ?? PLAYER_SIGHT_POLICY;
+    const sources = sourcesInDarkness(sightSources(tokens, scale, bounds, rules, gmPolicy), FULL_DAYLIGHT, this.reaches);
     this.cache.useWalls(walls);
     this.cache.retain(new Set(sources.map(source => source.tokenId)));
     const gmSight = sceneSight(state.lighting, sources, walls, this.cache, { sceneHasVision: hasVision });
-    const sight = selectSight(gmSight, tokens, PLAYER_SIGHT_POLICY);
+    const sight = selectSight(gmSight, tokens, playerPolicy);
     // The same regions are the same sight: what was worked out from it (who is seen) stays good.
     if (!sameSight(sight, this.sight)) this.sight = sight;
     this.sightBuilt = true;

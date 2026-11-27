@@ -5,8 +5,10 @@ export type HudPanelMode = 'default' | 'floating' | 'docked' | 'sidebar';
 
 export const HUD_PANEL_IDS = [
   'initiative-tracker',
+  'player-initiative',
   'dice-log',
   'table-log',
+  'online-log-tab',
   'main-toolbar',
   'hotkey-help',
   'scene-tabs',

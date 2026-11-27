@@ -31,6 +31,7 @@ import { DungeonGeneratorOverlay } from '../packages/components/dungeon-generato
 import { InitiativeTracker } from './components/InitiativeTracker';
 import { DiceRollLog } from './components/dice-log/DiceRollLog';
 import { DockablePanel } from './components/hud/DockablePanel';
+import { DomSlotHost } from './components/hud/DomSlotHost';
 import { DiceRollDisplay } from './components/dice/DiceRollDisplay';
 import { TurnAnnouncer } from './components/TurnAnnouncer';
 import { RandomTables } from './components/randomTables/RandomTablesPanel';
@@ -239,6 +240,13 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
                     </DockablePanel>
                   </PanelBoundary>
                 )}
+                <DockablePanel panelId="online-log-tab" defaultEdge="top" minWidth={40} minHeight={40} resizable={false}>
+                  <DomSlotHost
+                    sourceRoot={null}
+                    selector=":scope > .atlas-top-bar-row .atlas-online-log-tab-host"
+                    slotClassName="atlas-online-log-tab-slot"
+                  />
+                </DockablePanel>
               </div>
             </div>
             {/* Widgets and the DM's dice rolls share the right end: the rolls stand over the widgets, in front of everything */}
@@ -365,11 +373,32 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
             </DockablePanel>
           </PanelBoundary>
 
-          {/* Initiative Tracker - only for DM view */}
+          {/* Connect online Table Log drawer */}
+          <DockablePanel panelId="table-log" defaultEdge="left" minWidth={260} minHeight={240}>
+            <DomSlotHost
+              sourceRoot={null}
+              selector=":scope > .atlas-online-log-host"
+              slotClassName="atlas-online-log-slot"
+            />
+          </DockablePanel>
+
+          {/* Initiative Tracker - DM view or RemoteView player initiative */}
           {!isPlayerView && (
             <PanelBoundary name="the initiative tracker">
               <DockablePanel panelId="initiative-tracker" defaultEdge="right" minWidth={96} minHeight={140}>
                 <InitiativeTracker />
+              </DockablePanel>
+            </PanelBoundary>
+          )}
+          {isRemoteView && (
+            <PanelBoundary name="the initiative tracker">
+              <DockablePanel panelId="player-initiative" defaultEdge="right" minWidth={96} minHeight={140}>
+                <DomSlotHost
+                  sourceRoot={view?.containerEl ?? null}
+                  selector=":scope > .atlas-player-initiative-container"
+                  slotClassName="atlas-player-initiative-slot"
+                  syncInitiativeRow
+                />
               </DockablePanel>
             </PanelBoundary>
           )}

@@ -177,8 +177,11 @@ export class InteractionController implements ITokenInteractionController {
 
     if (isSecondaryPress(e)) {
       const token = mapTokens(levelObjects(this.store.getState()))[tokenId];
-      if (token && !this.isPlayerView) {
+      if (!token) return;
+      if (!this.isPlayerView) {
         this.showContextMenu(token, e);
+      } else if (this.store.getState().remoteView !== null) {
+        this.showRemotePlayerContextMenu(token, e);
       }
       return;
     }
@@ -770,6 +773,15 @@ export class InteractionController implements ITokenInteractionController {
       ...extensionTokenMenuEntries(this.viewId, this.store, this.isPlayerView, token.id, token.kind),
     ];
     openContextMenuGlobal(entries, at);
+  }
+
+  /** Player-level context menu in a remote view, gated by `inspect` (2) or `edit` (4) permission. */
+  private showRemotePlayerContextMenu(token: TokenEntity, e: FederatedPointerEvent): void {
+    const mask = this.store.getState().remoteView?.tokenPermissions[token.id] ?? 0;
+    if ((mask & (2 | 4)) === 0) return;
+    const at = { x: e.global.x, y: e.global.y };
+    const entries = extensionTokenMenuEntries(this.viewId, this.store, true, token.id, token.kind);
+    if (entries.length > 0) openContextMenuGlobal(entries, at);
   }
 
   handleDrag(

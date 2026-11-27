@@ -1,11 +1,11 @@
 import { snapDroppedToken } from '../app/clipboard/mapObjectPlacement';
 import { loadedMapSize } from '../app/services/viewMapSize';
-import { runHistoryTransaction } from '../app/stores/history';
-import type { TokenEntity } from '../app/types';
+import { runHistoryTransaction, runUntracked } from '../app/stores/history';
+import type { TokenEntity, TokenPermissionLock } from '../app/types';
 import { isLoaded, isRemoteView } from './viewInfo';
 import type { ViewTracker } from './viewTracker';
 import type { Point, ViewId } from './types/common';
-import type { TokenMove, TokenMoveOptions, TokenMoveResult, TokensApi } from './types/tokens';
+import type { TokenLockInput, TokenMove, TokenMoveOptions, TokenMoveResult, TokenPlayerPatch, TokensApi } from './types/tokens';
 import { tokenDrag, type TokenDragPhase, type TokenDragResult } from './tokenDrag';
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
@@ -109,6 +109,44 @@ export function tokensApi(tracker: ViewTracker): TokensApi {
       if (landings.length > 0) runHistoryTransaction(view.atlasStore, () => view.atlasStore.getState().dropTokens(landings));
       const positions = Object.fromEntries(landings.map(({ id, x, y }) => [id, frozenPoint({ x, y })]));
       return { ok: true, positions: Object.freeze(positions) };
+    },
+    setLock: (viewId: ViewId, tokenId: string, lock: TokenLockInput | undefined): boolean => {
+      const view = tracker.view(viewId);
+      if (!view || !isLoaded(view.atlasStore.getState()) || isRemoteView(view)) return false;
+      const state = view.atlasStore.getState();
+      if (!Object.hasOwn(state.objects.tokens, tokenId)) return false;
+      const normalized: TokenPermissionLock | undefined = lock
+        ? {
+          secret: String(lock.secret),
+          epochs: {
+            sight: Math.max(1, Math.floor(lock.epochs.sight)),
+            inspect: Math.max(1, Math.floor(lock.epochs.inspect)),
+            edit: Math.max(1, Math.floor(lock.epochs.edit)),
+            move: Math.max(1, Math.floor(lock.epochs.move)),
+          },
+        }
+        : undefined;
+      runUntracked(view.atlasStore, () => {
+        view.atlasStore.getState().updateTokens([{ id: tokenId, changes: { lock: normalized } }]);
+      });
+      return true;
+    },
+    patchToken: (viewId: ViewId, tokenId: string, changes: TokenPlayerPatch): boolean => {
+      const view = tracker.view(viewId);
+      if (!view || !isLoaded(view.atlasStore.getState()) || isRemoteView(view)) return false;
+      const state = view.atlasStore.getState();
+      if (!Object.hasOwn(state.objects.tokens, tokenId)) return false;
+      const safeChanges: Record<string, unknown> = {};
+      if (Array.isArray(changes.conditions)) safeChanges.conditions = changes.conditions.filter((c): c is string => typeof c === 'string');
+      if (changes.resources && typeof changes.resources === 'object') safeChanges.resources = changes.resources;
+      if (typeof changes.rotation === 'number' && Number.isFinite(changes.rotation)) safeChanges.rotation = changes.rotation;
+      if (typeof changes.ringColor === 'string') safeChanges.ringColor = changes.ringColor;
+      if (typeof changes.showNameplate === 'boolean') safeChanges.showNameplate = changes.showNameplate;
+      if (Object.keys(safeChanges).length === 0) return true;
+      runHistoryTransaction(view.atlasStore, () => {
+        view.atlasStore.getState().updateTokens([{ id: tokenId, changes: safeChanges }]);
+      });
+      return true;
     },
   });
 }

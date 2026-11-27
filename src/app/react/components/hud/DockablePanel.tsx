@@ -15,6 +15,16 @@ import { useCtrlPressed, useHudLayout } from '../../hooks/useHudLayout';
 import { LabelTooltip, TooltipProvider } from '../../../packages/components/primitives/tooltip';
 import { HudPlacementContext, type HudPlacement } from '../../../packages/components/primitives/hudPlacement';
 import { ToolbarSpaceContext } from '../../../packages/components/toolbar/toolbarSpace';
+import {
+  attachPointerSession,
+  getContainerMetrics,
+  hasContentTarget,
+  previewStyleForEdge,
+  resolveMeasureTarget,
+  SNAP_THRESHOLD,
+  VIEWPORT_MARGIN,
+  type ContainerMetrics,
+} from './hudDom';
 import './hud-dock.scss';
 
 export type HudResizeAxes = 'both' | 'x' | 'y' | 'none';
@@ -28,69 +38,6 @@ export interface DockablePanelProps {
   readonly minHeight?: number;
   readonly className?: string;
   readonly children: React.ReactNode;
-}
-
-interface ContainerMetrics {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-const SNAP_THRESHOLD = 28;
-const VIEWPORT_MARGIN = 8;
-
-function getContainerMetrics(el: HTMLElement | null, probe: HTMLElement | null): ContainerMetrics | null {
-  if (!el) return null;
-  const host = el.closest<HTMLElement>('.atlas-ui') ?? el.parentElement;
-  if (!host) return null;
-  const r = host.getBoundingClientRect();
-  if (r.width <= 0 || r.height <= 0) return null;
-  const pr = probe?.getBoundingClientRect();
-  const fixedOriginLeft = pr ? pr.left : 0;
-  const fixedOriginTop = pr ? pr.top : 0;
-  return {
-    left: Math.round(r.left - fixedOriginLeft),
-    top: Math.round(r.top - fixedOriginTop),
-    width: Math.round(r.width),
-    height: Math.round(r.height),
-  };
-}
-
-/** 根据停靠边缘与 `.atlas-ui` 容器尺寸计算边缘吸附预览框坐标（固定在容器四边内侧）。 */
-function previewStyleForEdge(edge: HudEdge, container: ContainerMetrics): React.CSSProperties {
-  const innerW = Math.max(80, container.width - VIEWPORT_MARGIN * 2);
-  const innerH = Math.max(80, container.height - VIEWPORT_MARGIN * 2);
-  if (edge === 'left') {
-    return {
-      left: `${container.left + VIEWPORT_MARGIN}px`,
-      top: `${container.top + VIEWPORT_MARGIN}px`,
-      width: '72px',
-      height: `${innerH}px`,
-    };
-  }
-  if (edge === 'right') {
-    return {
-      left: `${container.left + container.width - VIEWPORT_MARGIN - 72}px`,
-      top: `${container.top + VIEWPORT_MARGIN}px`,
-      width: '72px',
-      height: `${innerH}px`,
-    };
-  }
-  if (edge === 'top') {
-    return {
-      left: `${container.left + VIEWPORT_MARGIN}px`,
-      top: `${container.top + VIEWPORT_MARGIN}px`,
-      width: `${innerW}px`,
-      height: '56px',
-    };
-  }
-  return {
-    left: `${container.left + VIEWPORT_MARGIN}px`,
-    top: `${container.top + container.height - VIEWPORT_MARGIN - 56}px`,
-    width: `${innerW}px`,
-    height: '56px',
-  };
 }
 
 /**
@@ -118,6 +65,7 @@ export function DockablePanel({
 
   const [dragRect, setDragRect] = useState<HudRect | null>(null);
   const [snapPreview, setSnapPreview] = useState<HudEdge | null>(null);
+  const [isResizing, setIsResizing] = useState(false);
   const [container, setContainer] = useState<ContainerMetrics>({ left: 0, top: 0, width: 1280, height: 720 });
   const measuredSizeRef = useRef<HudSize>({ width: minWidth, height: minHeight });
   const [dockedMeasured, setDockedMeasured] = useState<HudSize | null>(null);
@@ -127,10 +75,10 @@ export function DockablePanel({
     const content = contentRef.current;
     if (!content) return undefined;
     const syncContent = (): void => {
-      const nonEmpty = content.childElementCount > 0;
+      const nonEmpty = hasContentTarget(content);
       setHasContent((prev) => (prev === nonEmpty ? prev : nonEmpty));
-      const target = content.firstElementChild;
-      if (nonEmpty && target instanceof HTMLElement) {
+      const target = resolveMeasureTarget(content);
+      if (nonEmpty && target) {
         const r = target.getBoundingClientRect();
         const w = Math.round(r.width);
         const h = Math.round(r.height);
@@ -140,8 +88,9 @@ export function DockablePanel({
       }
     };
     syncContent();
+    const isSlot = content.firstElementChild instanceof HTMLElement && content.firstElementChild.dataset.hudSlot === 'true';
     const observer = new MutationObserver(syncContent);
-    observer.observe(content, { childList: true });
+    observer.observe(content, { childList: true, subtree: isSlot });
     return () => observer.disconnect();
   }, []);
 
@@ -166,16 +115,18 @@ export function DockablePanel({
   const isSidebar = layout?.mode === 'sidebar';
   const isCollapsed = Boolean(isSidebar && layout?.collapsed);
   const activeEdge: HudEdge | undefined = layout?.edge;
+  const effectiveCustom = isCustom || dragRect !== null;
+  const effectiveEdge: HudEdge | undefined = dragRect ? (snapPreview ?? defaultEdge) : activeEdge;
   const orientation: 'vertical' | 'horizontal' =
-    activeEdge === 'left' || activeEdge === 'right' ? 'vertical' : 'horizontal';
+    effectiveEdge === 'left' || effectiveEdge === 'right' ? 'vertical' : 'horizontal';
 
   useLayoutEffect(() => {
-    if (layout?.mode !== 'docked') {
+    if (layout?.mode !== 'docked' && !snapPreview) {
       setDockedMeasured(null);
       return undefined;
     }
-    const target = contentRef.current?.firstElementChild;
-    if (!(target instanceof HTMLElement)) return undefined;
+    const target = resolveMeasureTarget(contentRef.current);
+    if (!target) return undefined;
     const syncDocked = (): void => {
       const r = target.getBoundingClientRect();
       const w = Math.round(r.width);
@@ -187,7 +138,7 @@ export function DockablePanel({
     };
     syncDocked();
     return observeResize([target], syncDocked);
-  }, [layout?.mode, layout?.edge]);
+  }, [layout?.mode, layout?.edge, snapPreview]);
 
   const startDrag = useCallback((e: React.PointerEvent<HTMLDivElement>): void => {
     if (!e.ctrlKey || e.button !== 0 || !hasContent) return;
@@ -203,8 +154,8 @@ export function DockablePanel({
 
     const hostEl = el.closest<HTMLElement>('.atlas-ui') ?? el.parentElement;
     const hostRect = hostEl?.getBoundingClientRect();
-    const contentChild = contentRef.current?.firstElementChild;
-    const measureEl = (!isCustom && contentChild instanceof HTMLElement) ? contentChild : el;
+    const contentChild = resolveMeasureTarget(contentRef.current);
+    const measureEl = (!isCustom && contentChild) ? contentChild : el;
     const box = measureEl.getBoundingClientRect();
     const startRect: HudRect = {
       x: box.left - (hostRect?.left ?? 0),
@@ -217,7 +168,6 @@ export function DockablePanel({
     const startClientY = e.clientY;
     const vp: HudSize = { width: metrics.width, height: metrics.height };
 
-    try { el.setPointerCapture?.(e.pointerId); } catch { /* ignore synthetic pointer */ }
     setContainer(metrics);
     setDragRect(startRect);
 
@@ -231,47 +181,45 @@ export function DockablePanel({
       return { rect: clamped, edge: detectSnapEdge(clamped, vp, SNAP_THRESHOLD) };
     };
 
-    const onMove = (ev: PointerEvent): void => {
-      const { rect, edge } = computeNext(ev.clientX, ev.clientY);
-      setDragRect(rect);
-      setSnapPreview(edge);
-    };
+    attachPointerSession(
+      el,
+      e.pointerId,
+      (ev) => {
+        const { rect, edge } = computeNext(ev.clientX, ev.clientY);
+        setDragRect(rect);
+        setSnapPreview(edge);
+      },
+      (ev) => {
+        const { rect, edge } = computeNext(ev.clientX, ev.clientY);
+        setDragRect(null);
+        setSnapPreview(null);
 
-    const onUp = (ev: PointerEvent): void => {
-      win.removeEventListener('pointermove', onMove, true);
-      win.removeEventListener('pointerup', onUp, true);
-      win.removeEventListener('pointercancel', onUp, true);
-      try { el.releasePointerCapture?.(e.pointerId); } catch { /* ignore synthetic pointer */ }
-
-      const { rect, edge } = computeNext(ev.clientX, ev.clientY);
-      setDragRect(null);
-      setSnapPreview(null);
-
-      if (edge) {
-        const docked = dockedRectForEdge(edge, rect, vp, VIEWPORT_MARGIN);
-        setLayout({
-          mode: 'docked',
-          edge,
-          x: docked.x,
-          y: docked.y,
-          ...(layout?.width !== undefined && { width: layout.width }),
-          ...(layout?.height !== undefined && { height: layout.height }),
-        });
-      } else {
-        setLayout({
-          mode: 'floating',
-          x: rect.x,
-          y: rect.y,
-          ...(layout?.width !== undefined && { width: layout.width }),
-          ...(layout?.height !== undefined && { height: layout.height }),
-        });
-      }
-    };
-
-    const win = el.ownerDocument.defaultView ?? window;
-    win.addEventListener('pointermove', onMove, true);
-    win.addEventListener('pointerup', onUp, true);
-    win.addEventListener('pointercancel', onUp, true);
+        if (edge) {
+          const finalRect: HudRect = {
+            ...rect,
+            width: layout?.width ?? measuredSizeRef.current.width,
+            height: layout?.height ?? measuredSizeRef.current.height,
+          };
+          const docked = dockedRectForEdge(edge, finalRect, vp, VIEWPORT_MARGIN);
+          setLayout({
+            mode: 'docked',
+            edge,
+            x: docked.x,
+            y: docked.y,
+            ...(layout?.width !== undefined && { width: layout.width }),
+            ...(layout?.height !== undefined && { height: layout.height }),
+          });
+        } else {
+          setLayout({
+            mode: 'floating',
+            x: rect.x,
+            y: rect.y,
+            ...(layout?.width !== undefined && { width: layout.width }),
+            ...(layout?.height !== undefined && { height: layout.height }),
+          });
+        }
+      },
+    );
   }, [hasContent, isCustom, layout?.height, layout?.width, minHeight, minWidth, setLayout]);
 
   const startResize = useCallback((axis: 'x' | 'y' | 'xy', e: React.PointerEvent<HTMLDivElement>): void => {
@@ -284,8 +232,6 @@ export function DockablePanel({
     e.stopPropagation();
 
     const handleEl = e.currentTarget;
-    try { handleEl.setPointerCapture?.(e.pointerId); } catch { /* ignore synthetic pointer */ }
-
     const hostEl = el.closest<HTMLElement>('.atlas-ui') ?? el.parentElement;
     const hostRect = hostEl?.getBoundingClientRect();
     const box = el.getBoundingClientRect();
@@ -297,8 +243,6 @@ export function DockablePanel({
     const startClientY = e.clientY;
     const resizeLeftEdge = activeEdge === 'right';
     const resizeTopEdge = activeEdge === 'bottom';
-
-    const win = el.ownerDocument.defaultView ?? window;
 
     const computeResized = (clientX: number, clientY: number): HudRect => {
       const dx = clientX - startClientX;
@@ -330,38 +274,35 @@ export function DockablePanel({
       );
     };
 
-    const onMove = (ev: PointerEvent): void => {
-      setDragRect(computeResized(ev.clientX, ev.clientY));
-    };
-
-    const onUp = (ev: PointerEvent): void => {
-      win.removeEventListener('pointermove', onMove, true);
-      win.removeEventListener('pointerup', onUp, true);
-      win.removeEventListener('pointercancel', onUp, true);
-      try { handleEl.releasePointerCapture?.(e.pointerId); } catch { /* ignore synthetic pointer */ }
-      const next = computeResized(ev.clientX, ev.clientY);
-      measuredSizeRef.current = { width: next.width, height: next.height };
-      setDragRect(null);
-      setLayout({
-        mode: layout?.mode && layout.mode !== 'default' ? layout.mode : 'floating',
-        ...(layout?.edge !== undefined && { edge: layout.edge }),
-        x: next.x,
-        y: next.y,
-        ...(axis === 'x' || axis === 'xy' ? { width: next.width } : layout?.width !== undefined ? { width: layout.width } : {}),
-        ...(axis === 'y' || axis === 'xy' ? { height: next.height } : layout?.height !== undefined ? { height: layout.height } : {}),
-        ...(layout?.collapsed !== undefined && { collapsed: layout.collapsed }),
-      });
-    };
-
-    win.addEventListener('pointermove', onMove, true);
-    win.addEventListener('pointerup', onUp, true);
-    win.addEventListener('pointercancel', onUp, true);
+    attachPointerSession(
+      handleEl,
+      e.pointerId,
+      (ev) => {
+        setIsResizing(true);
+        setDragRect(computeResized(ev.clientX, ev.clientY));
+      },
+      (ev) => {
+        const next = computeResized(ev.clientX, ev.clientY);
+        measuredSizeRef.current = { width: next.width, height: next.height };
+        setIsResizing(false);
+        setDragRect(null);
+        setLayout({
+          mode: layout?.mode && layout.mode !== 'default' ? layout.mode : 'floating',
+          ...(layout?.edge !== undefined && { edge: layout.edge }),
+          x: next.x,
+          y: next.y,
+          ...(axis === 'x' || axis === 'xy' ? { width: next.width } : layout?.width !== undefined ? { width: layout.width } : {}),
+          ...(axis === 'y' || axis === 'xy' ? { height: next.height } : layout?.height !== undefined ? { height: layout.height } : {}),
+          ...(layout?.collapsed !== undefined && { collapsed: layout.collapsed }),
+        });
+      },
+    );
   }, [activeEdge, hasContent, layout, minHeight, minWidth, setLayout]);
 
   const handleToggleSidebar = useCallback((): void => {
     const el = rootRef.current;
-    const contentChild = contentRef.current?.firstElementChild;
-    const measureEl = (!isCustom && contentChild instanceof HTMLElement) ? contentChild : el;
+    const contentChild = resolveMeasureTarget(contentRef.current);
+    const measureEl = (!isCustom && contentChild) ? contentChild : el;
     const box = measureEl?.getBoundingClientRect();
     toggleSidebar(defaultEdge, box ? { width: Math.max(minWidth, box.width), height: Math.max(minHeight, box.height) } : undefined);
   }, [defaultEdge, isCustom, minHeight, minWidth, toggleSidebar]);
@@ -372,10 +313,28 @@ export function DockablePanel({
     inlineStyle.display = 'none';
   } else if (dragRect) {
     inlineStyle.position = 'fixed';
-    inlineStyle.left = `${container.left + dragRect.x}px`;
-    inlineStyle.top = `${container.top + dragRect.y}px`;
-    inlineStyle.width = `${dragRect.width}px`;
-    inlineStyle.height = `${dragRect.height}px`;
+    if (snapPreview) {
+      const snappedSize = dockedMeasured ?? measuredSizeRef.current;
+      const snapped = dockedRectForEdge(
+        snapPreview,
+        {
+          ...dragRect,
+          width: layout?.width ?? snappedSize.width,
+          height: layout?.height ?? snappedSize.height,
+        },
+        viewport,
+        VIEWPORT_MARGIN,
+      );
+      inlineStyle.left = `${container.left + snapped.x}px`;
+      inlineStyle.top = `${container.top + snapped.y}px`;
+      if (layout?.width !== undefined) inlineStyle.width = `${layout.width}px`;
+      if (layout?.height !== undefined) inlineStyle.height = `${layout.height}px`;
+    } else {
+      inlineStyle.left = `${container.left + dragRect.x}px`;
+      inlineStyle.top = `${container.top + dragRect.y}px`;
+      if (isResizing || layout?.width !== undefined) inlineStyle.width = `${dragRect.width}px`;
+      if (isResizing || layout?.height !== undefined) inlineStyle.height = `${dragRect.height}px`;
+    }
   } else if (isCustom && layout) {
     inlineStyle.position = 'fixed';
     if (layout.mode === 'sidebar') {
@@ -422,14 +381,14 @@ export function DockablePanel({
   const canResizeY = effectiveAxes === 'both' || effectiveAxes === 'y';
 
   const toolbarSpaceOverride =
-    panelId === 'main-toolbar' && isCustom
-      ? (orientation === 'vertical' ? null : (dragRect ? Math.max(120, dragRect.width - 16) : (layout?.width !== undefined ? Math.max(120, layout.width - 16) : null)))
+    panelId === 'main-toolbar' && effectiveCustom
+      ? (orientation === 'vertical' ? null : (dragRect && isResizing ? Math.max(120, dragRect.width - 16) : (layout?.width !== undefined ? Math.max(120, layout.width - 16) : null)))
       : undefined;
 
   const placementValue: HudPlacement = {
-    isCustom,
-    ...(activeEdge !== undefined && { edge: activeEdge }),
-    orientation: isCustom && activeEdge ? orientation : 'horizontal',
+    isCustom: effectiveCustom,
+    ...(effectiveEdge !== undefined && { edge: effectiveEdge }),
+    orientation: effectiveCustom && effectiveEdge ? orientation : 'horizontal',
   };
 
   const innerChildren = toolbarSpaceOverride !== undefined ? (
@@ -458,12 +417,12 @@ export function DockablePanel({
         ref={rootRef}
         data-hud-panel={panelId}
         data-hud-mode={layout?.mode ?? 'default'}
-        data-hud-edge={activeEdge}
-        data-hud-orientation={isCustom && activeEdge ? orientation : undefined}
+        data-hud-edge={effectiveEdge}
+        data-hud-orientation={effectiveCustom && effectiveEdge ? orientation : undefined}
         data-hud-ctrl={ctrlPressed && hasContent ? 'true' : undefined}
         data-hud-dragging={dragRect ? 'true' : undefined}
         data-hud-collapsed={isCollapsed ? 'true' : undefined}
-        className={`atlas-hud-dockable ${isCustom ? 'atlas-hud-dockable--custom' : ''} ${isSidebar ? 'atlas-hud-dockable--sidebar' : ''} ${className}`.trim()}
+        className={`atlas-hud-dockable ${effectiveCustom ? 'atlas-hud-dockable--custom' : ''} ${isSidebar ? 'atlas-hud-dockable--sidebar' : ''} ${className}`.trim()}
         style={inlineStyle}
         onPointerDownCapture={startDrag}
       >

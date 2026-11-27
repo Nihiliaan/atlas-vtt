@@ -30,7 +30,9 @@ export interface RemoteDrop {
 
 /** Whether the player may drag `tokenId`: a remote view, and a token its owner lets them move. */
 export function mayDragInRemoteView(state: Pick<ViewAtlasState, 'remoteView'>, tokenId: string): boolean {
-  return state.remoteView != null && state.remoteView.movableTokenIds.includes(tokenId);
+  if (state.remoteView == null) return false;
+  if (state.remoteView.movableTokenIds.includes(tokenId)) return true;
+  return ((state.remoteView.tokenPermissions[tokenId] ?? 0) & 8) !== 0;
 }
 
 /** Where a token of `token`'s size dropped at `point` lands in the remote view's grid. */

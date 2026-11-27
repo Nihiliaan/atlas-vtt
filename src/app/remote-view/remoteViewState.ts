@@ -25,6 +25,10 @@ export type ShownStatus = Omit<RemoteStatus, 'actions'> & { actions?: readonly S
 export interface RemoteViewState {
   /** The tokens the player may drag. */
   movableTokenIds: readonly string[];
+  /** The tokens whose sight this player receives; null when omitted by an older caller. */
+  sightTokenIds: readonly string[] | null;
+  /** Per-token 4-bit orthogonal permission mask (`1=sight, 2=inspect, 4=edit, 8=move`). */
+  tokenPermissions: Readonly<Record<string, number>>;
   /** The measurement settings of the drag ruler and the measure tool. */
   measurement: MeasurementSettings;
   /** The definitions the condition badges read. */
@@ -52,6 +56,8 @@ export interface RemoteViewState {
 export function initialRemoteViewState(): RemoteViewState {
   return { ...frozenCopy<RemoteViewState>({
     movableTokenIds: [],
+    sightTokenIds: null,
+    tokenPermissions: {},
     measurement: resolveMeasurementSettings(undefined, null),
     conditions: [],
     resources: {},

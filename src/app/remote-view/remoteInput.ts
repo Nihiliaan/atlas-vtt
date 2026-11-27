@@ -197,8 +197,14 @@ export function checkedPlayer(input: unknown): RemotePlayerState & { measurement
     fail('setPlayer', `the state could not be copied (${message(error)})`);
   }
   if (!isObject(state) || !isObject(state.tokenUi) || !isObject(state.initiative)) fail('setPlayer', 'the state must be a RemotePlayerState');
-  const { movableTokenIds, measurement, tokenUi, initiative } = state;
+  const { movableTokenIds, sightTokenIds, tokenPermissions, measurement, tokenUi, initiative } = state;
   if (!Array.isArray(movableTokenIds) || !movableTokenIds.every((id) => typeof id === 'string')) fail('setPlayer', '"movableTokenIds" must be a list of token ids');
+  if (sightTokenIds !== undefined && (!Array.isArray(sightTokenIds) || !sightTokenIds.every((id) => typeof id === 'string'))) {
+    fail('setPlayer', '"sightTokenIds" must be a list of token ids');
+  }
+  if (tokenPermissions !== undefined && (!isObject(tokenPermissions) || !Object.values(tokenPermissions).every((mask) => isFiniteNumber(mask)))) {
+    fail('setPlayer', '"tokenPermissions" must map token ids to permission masks');
+  }
   if (!isMeasurement(measurement)) fail('setPlayer', '"measurement" must be MeasurementSettings with a distance above 0 and a cone of 1 to 360 degrees');
   if (!Array.isArray(tokenUi.conditions) || !tokenUi.conditions.every(isCondition)) fail('setPlayer', '"tokenUi.conditions" must be condition definitions');
   const resources = tokenUi.resources;

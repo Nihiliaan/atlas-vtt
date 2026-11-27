@@ -47,6 +47,34 @@ export interface TokensApi {
    * semantic refusals read `ok: false` with a `reason`.
    */
   drag(viewId: ViewId, tokenId: string, x: number, y: number, phase: TokenDragPhase): TokenDragResult;
+  /**
+   * Stores or clears the O(1) capability lock (`{ secret, epochs }`) on a GM view's token without
+   * creating an undo step. Returns true if the token exists on a loaded GM view.
+   */
+  setLock?(viewId: ViewId, tokenId: string, lock: TokenLockInput | undefined): boolean;
+  /**
+   * Applies player-editable fields (`conditions`, `resources`, `light`, `rotation`, `ringColor`,
+   * `showNameplate`) to a token on a loaded GM view in one undo step.
+   */
+  patchToken?(viewId: ViewId, tokenId: string, changes: TokenPlayerPatch): boolean;
+}
+
+export interface TokenLockInput {
+  readonly secret: string;
+  readonly epochs: {
+    readonly sight: number;
+    readonly inspect: number;
+    readonly edit: number;
+    readonly move: number;
+  };
+}
+
+export interface TokenPlayerPatch {
+  readonly conditions?: readonly string[];
+  readonly resources?: Readonly<Record<string, { value: number; max?: number }>>;
+  readonly rotation?: number;
+  readonly ringColor?: string;
+  readonly showNameplate?: boolean;
 }
 
 /** The phases of a player's drag the GM follows. */

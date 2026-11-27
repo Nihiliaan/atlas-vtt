@@ -814,6 +814,7 @@ export class TokenRenderer {
   /** How the players perceive each token while this canvas shows their view of a lit scene (`PlayerSightTokens.setProvider`). */
   public setPlayerSightProvider(provider: () => TokenPerception | undefined, active?: () => boolean, current?: () => boolean): void {
     this.playerSight.setProvider(provider, active, current);
+    this.refreshPlayerSight();
   }
 
   /** Shares the committed coverage with the fog renderer, independently of lighting. */
