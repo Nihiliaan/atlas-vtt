@@ -588,10 +588,10 @@ export class InteractionController {
         // A remote view reports where the drop snaps in its own grid, as the GM's drag would put it.
         // In session view the token comes to rest before walls and snaps only to a place it reaches
         // (back where it was taken from when it reaches none); otherwise it snaps to the grid if enabled.
-        const finalPos = remote
-          ? remoteDropPoint(this.store.getState(), tokens[id], { x: newX, y: newY })
-          : walls
-            ? walls.drop(state, { id, size, ...(current[id] ?? initPos) }, { x: newX, y: newY }) ?? initPos
+        const finalPos = walls
+          ? walls.drop(state, { id, size, ...(current[id] ?? initPos) }, { x: newX, y: newY }) ?? initPos
+          : remote
+            ? remoteDropPoint(this.store.getState(), tokens[id], { x: newX, y: newY })
             : snapToGrid
               ? this.gridSystem.snapTokenCenter(newX, newY, size)
               : { x: newX, y: newY };
@@ -754,6 +754,10 @@ export class InteractionController {
   /** The map's size in world pixels (`sessionDragWalls`). */
   setMapSize(read: () => MapSize | null): void {
     this.mapSize = read;
+  }
+
+  getMapSize(): MapSize | null {
+    return this.mapSize();
   }
 
   setHandlePositionUpdater(updater: () => void): void {

@@ -18,7 +18,7 @@ export interface SessionDragWalls {
 }
 
 export function sessionDragWalls(state: ViewAtlasState, map: MapSize | null): SessionDragWalls | null {
-  if (state.isGMView !== false || state.isPlayerView) return null;
+  if (state.remoteView === null && (state.isGMView !== false || state.isPlayerView)) return null;
   const context = { walls: sceneWalls(levelObjects(state).walls, isLit(state), map), map };
   return {
     follow: (current, tokenId, from, to) => landing(context, current, tokenId, from, to),

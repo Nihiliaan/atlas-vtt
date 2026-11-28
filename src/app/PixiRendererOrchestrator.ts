@@ -901,7 +901,7 @@ export class PixiRendererOrchestrator { // Renamed class
 
   /** The map image in world space; null while none is shown. */
   public getMapRect(): MapRect | null {
-    const rect = this.mapImage?.worldRect;
+    const rect = this.mapImage?.worldRect ?? this.remoteMap?.worldRect;
     return rect && rect.width > 0 ? rect : null;
   }
 

@@ -45,6 +45,8 @@ import { TokenPlaces, type HeldPlayout, type TokenHolder } from './token-rendere
 import { TokenBump } from './token-renderer/TokenBump';
 import { keyboardStepOffset } from '../grid/keyboardStep';
 import { beginHistoryTransaction, endHistoryTransaction } from '../stores/history';
+import { sessionDragWalls, type SessionDragWalls } from './token-renderer/sessionDragWalls';
+import { mayDragInRemoteView, REMOTE_TOKEN_DRAGGED, REMOTE_TOKEN_DROPPED } from '../remote-view/remoteDrag';
 import type { ShownPlaces } from '../lighting/shownPlaces';
 import type { Point } from '../types/visionTypes';
 import type { ArtFloors } from '../levels/levelSurfaces';
@@ -1612,6 +1614,7 @@ export class TokenRenderer {
     /** The ruler token's snapped path, from its start through every step. */
     path: Point[];
     lastDir: { dx: number; dy: number } | null;
+    walls: SessionDragWalls | null;
     timeout: number | undefined;
   } | null = null;
 
@@ -1619,15 +1622,16 @@ export class TokenRenderer {
    * Steps the selected tokens one cell along the keyboard's direction (`movementKeys`): a run of
    * keypresses, until none follows for a moment, is one undo step, priced by the drag ruler as a
    * drag of the same path would be. False when nothing moved (no selection, a direction the grid
-   * has no neighbour for, a drag in progress, the players' view).
+   * has no neighbour for, a drag in progress, the local read-only player window).
    */
   public nudgeSelection(dx: number, dy: number): boolean {
     const state = this.store.getState();
-    if (state.isPlayerView || this.interactionController.isDraggingTokens()) return false;
+    const remote = state.remoteView !== null;
+    if ((state.isPlayerView && !remote) || this.interactionController.isDraggingTokens()) return false;
     const offset = keyboardStepOffset(state.grid?.type, state.grid?.size ?? 70, dx, dy);
     if (!offset) return false;
     const tokens = mapTokens(levelObjects(state));
-    const dragIds = state.selectedIds.filter(id => tokens[id]);
+    const dragIds = state.selectedIds.filter(id => tokens[id] && (!remote || mayDragInRemoteView(state, id)));
     if (dragIds.length === 0) return false;
     const sameSelection = this.keyboardMove !== null && this.keyboardMove.dragIds.length === dragIds.length
       && dragIds.every((id, index) => this.keyboardMove!.dragIds[index] === id);
@@ -1638,7 +1642,15 @@ export class TokenRenderer {
       for (const id of dragIds) initialPositions[id] = { x: tokens[id]!.x, y: tokens[id]!.y };
       beginHistoryTransaction(this.store);
       const rulerTokenId = dragIds[0]!;
-      this.keyboardMove = { dragIds, initialPositions, rulerTokenId, path: [{ ...initialPositions[rulerTokenId]! }], lastDir: null, timeout: undefined };
+      this.keyboardMove = {
+        dragIds,
+        initialPositions,
+        rulerTokenId,
+        path: [{ ...initialPositions[rulerTokenId]! }],
+        lastDir: null,
+        walls: sessionDragWalls(state, this.interactionController.getMapSize()),
+        timeout: undefined,
+      };
       this.dragRuler?.begin(rulerTokenId, initialPositions[rulerTokenId]!);
     }
     const move = this.keyboardMove;
@@ -1646,9 +1658,16 @@ export class TokenRenderer {
     const rulerToken = tokens[move.rulerTokenId]!;
     const from = move.path[move.path.length - 1]!;
     const target = { x: from.x + offset.x, y: from.y + offset.y };
-    const next = (state.grid?.snapToGrid ?? true)
-      ? this.gridSystem.snapTokenCenter(target.x, target.y, rulerToken.size || 1)
-      : target;
+    let next: Point;
+    if (move.walls) {
+      const clamped = move.walls.drop(state, { id: move.rulerTokenId, size: rulerToken.size || 1, x: from.x, y: from.y }, target);
+      if (!clamped) return false;
+      next = clamped;
+    } else {
+      next = (state.grid?.snapToGrid ?? true)
+        ? this.gridSystem.snapTokenCenter(target.x, target.y, rulerToken.size || 1)
+        : target;
+    }
     if (Math.abs(next.x - from.x) < 0.5 && Math.abs(next.y - from.y) < 0.5) return false;
     const step = { x: next.x - from.x, y: next.y - from.y };
     if (move.lastDir !== null && (move.lastDir.dx !== dx || move.lastDir.dy !== dy)) {
@@ -1657,10 +1676,14 @@ export class TokenRenderer {
     move.lastDir = { dx, dy };
     move.path.push(next);
 
-    this.store.getState().setTokenPositions(move.dragIds.map(id => {
+    const updates = move.dragIds.map(id => {
       const token = tokens[id]!;
       return { id, x: token.x + step.x, y: token.y + step.y };
-    }));
+    });
+    this.store.getState().setTokenPositions(updates);
+    if (remote) {
+      for (const { id, x, y } of updates) this.eventBus.emit(REMOTE_TOKEN_DRAGGED, { tokenId: id, x, y });
+    }
     this.dragRuler?.update(next);
 
     if (move.timeout !== undefined) window.clearTimeout(move.timeout);
@@ -1674,13 +1697,22 @@ export class TokenRenderer {
     if (!move) return;
     this.keyboardMove = null;
     if (move.timeout !== undefined) window.clearTimeout(move.timeout);
-    const tokens = mapTokens(levelObjects(this.store.getState()));
-    this.dragRuler?.countDrop(move.dragIds.flatMap((id) => {
+    const state = this.store.getState();
+    const tokens = mapTokens(levelObjects(state));
+    const dropped = move.dragIds.flatMap((id) => {
       const from = move.initialPositions[id];
       const token = tokens[id];
       return from && token ? [{ id, from, to: { x: token.x, y: token.y } }] : [];
-    }));
+    });
+    this.dragRuler?.countDrop(dropped);
     this.dragRuler?.end();
+    if (state.remoteView !== null) {
+      this.store.getState().setTokenPositions(move.dragIds.flatMap((id) => {
+        const from = move.initialPositions[id];
+        return from ? [{ id, x: from.x, y: from.y }] : [];
+      }));
+      for (const { id, to } of dropped) this.eventBus.emit(REMOTE_TOKEN_DROPPED, { tokenId: id, x: to.x, y: to.y });
+    }
     endHistoryTransaction(this.store);
   }
 
