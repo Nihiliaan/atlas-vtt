@@ -6,6 +6,7 @@ import type { Rect } from '../../../lighting/segments';
 import { CapsuleField } from './CapsuleField';
 import { ENGINE_SHADERS } from './engineShaders';
 import { createPlaceholder, createQuad, createShader, createTarget, destroyQuad, glOf, quadGeometry, renderInto, type Quad } from './gpu';
+import type { HeightData } from './HeightData';
 
 export interface TileTracerOptions {
   /** Rays across the flame where a texel sees part of it, 1 to `TILE_RAYS` (`LightingQuality.tileRays`). */
@@ -22,6 +23,7 @@ export interface TileTracerOptions {
  */
 export interface TileJob {
   readonly at: readonly [number, number];
+  readonly elevation: number;
   readonly flame: number;
   readonly rect: Rect;
   readonly oneWay: CapsuleField | null;
@@ -72,6 +74,7 @@ export class TileTracer {
   private readonly uniforms = new UniformGroup({
     uTileRect: { value: new Float32Array(4), type: 'vec4<f32>' },
     uLight: { value: new Float32Array(2), type: 'vec2<f32>' },
+    uLightZ: { value: 0, type: 'f32' },
     uFlame: { value: 1, type: 'f32' },
     uReach: { value: NO_REACH, type: 'f32' },
     uRays: { value: TILE_RAYS, type: 'f32' },
@@ -81,6 +84,11 @@ export class TileTracer {
     uExtent: { value: new Float32Array(2), type: 'vec2<f32>' },
     uBand: { value: new Float32Array([0, 1]), type: 'vec2<f32>' },
     uTexels: { value: new Float32Array(2), type: 'vec2<f32>' },
+  });
+  private readonly heightUniforms = new UniformGroup({
+    uHasTerrain: { value: 0, type: 'f32' },
+    uTerrainRect: { value: new Float32Array([0, 0, 1, 1]), type: 'vec4<f32>' },
+    uFiniteWallCount: { value: 0, type: 'i32' },
   });
   /** An area light's outline and falloff (`areaTileShader.ts`). */
   private readonly areaUniforms = new UniformGroup({
@@ -126,14 +134,24 @@ export class TileTracer {
   /** The light's own rays (`LightingQuality.tileRays`) and a moving light's, each with its offsets across the flame. */
   private readonly rays: { full: [number, Float32Array]; moving: [number, Float32Array] };
 
-  constructor(private readonly renderer: Renderer, private readonly field: CapsuleField, options: TileTracerOptions = {}) {
+  constructor(
+    private readonly renderer: Renderer,
+    private readonly field: CapsuleField,
+    options: TileTracerOptions = {},
+    private readonly heightData?: HeightData,
+  ) {
     const rays = Math.min(TILE_RAYS, Math.max(1, Math.round(options.rays ?? TILE_RAYS)));
     const moving = Math.min(rays, MOVING_TILE_RAYS);
     this.rays = { full: [rays, offsetsOf(rays)], moving: [moving, offsetsOf(moving)] };
     this.bandTexels = options.bandTexels ?? TILE_BAND_TEXELS;
     this.noOneWay = new CapsuleField(renderer, [0, 0, 1, 1], 1, 0, 'uOneWay');
     const resources = { tileUniforms: this.uniforms, ...field.resources(), ...this.noOneWay.resources() };
-    this.shader = createShader(ENGINE_SHADERS.tile, resources);
+    const heightRes = {
+      heightUniforms: this.heightUniforms,
+      uTerrainElev: (heightData?.placeholder ?? this.placeholder).source,
+      uFiniteWalls: (heightData?.placeholder ?? this.placeholder).source,
+    };
+    this.shader = createShader(ENGINE_SHADERS.tile, { ...resources, ...heightRes });
     this.smoothShader = createShader(ENGINE_SHADERS.tileSmooth, { ...resources, uRaw: this.placeholder.source });
     this.distanceShader = createShader(ENGINE_SHADERS.areaDistance, { tileUniforms: this.uniforms, areaUniforms: this.areaUniforms });
     this.areaShader = createShader(ENGINE_SHADERS.areaTile, { ...resources, areaUniforms: this.areaUniforms, uDistance: this.placeholder.source });
@@ -153,10 +171,10 @@ export class TileTracer {
   }
 
   /** A tile to build with `step` of a light reaching `reach`, a moving light's (`moving`) to build whole; draws nothing yet. */
-  begin(at: readonly [number, number], flame: number, rect: Rect, oneWay: CapsuleField | null, { moving = false, reach = Infinity }: { moving?: boolean; reach?: number } = {}): TileJob {
+  begin(at: readonly [number, number], flame: number, rect: Rect, oneWay: CapsuleField | null, { moving = false, reach = Infinity, elevation = 0 }: { moving?: boolean; reach?: number; elevation?: number } = {}): TileJob {
     const { texel } = this.field;
     const tile = createTarget(rect[2] / texel, rect[3] / texel, 'r8unorm', 'nearest');
-    return { at, flame, rect, oneWay, tile, moving, reach, raw: null, phase: 'trace', row: 0 };
+    return { at, elevation, flame, rect, oneWay, tile, moving, reach, raw: null, phase: 'trace', row: 0 };
   }
 
   /**
@@ -174,7 +192,7 @@ export class TileTracer {
       corners[2 * i + 1] = shape.corners[i]!.y;
     }
     const area: AreaJob = { corners, count, bright: shape.bright, dim: shape.dim, reach: shape.reach, blur: shape.blur, distance };
-    return { at, flame: 0, rect, oneWay, tile, area, moving: false, reach: Infinity, raw: null, phase: 'distance', row: 0 };
+    return { at, elevation: 0, flame: 0, rect, oneWay, tile, area, moving: false, reach: Infinity, raw: null, phase: 'distance', row: 0 };
   }
 
   /**
@@ -203,7 +221,18 @@ export class TileTracer {
     u.uOffsets.set(offsets);
     u.uTileRect.set([job.rect[0], job.rect[1], width * texel, height * texel]);
     u.uLight.set(job.at);
+    u.uLightZ = job.elevation;
     u.uFlame = job.flame;
+    if (this.heightData) {
+      const hu = this.heightUniforms.uniforms;
+      const finite = this.heightData.channel('light');
+      hu.uHasTerrain = this.heightData.hasTerrain ? 1 : 0;
+      (hu.uTerrainRect as Float32Array).set(this.heightData.terrainBounds());
+      hu.uFiniteWallCount = finite.count;
+      this.heightUniforms.update();
+      this.shader.resources.uTerrainElev = this.heightData.terrainTexture().source;
+      this.shader.resources.uFiniteWalls = finite.texture.source;
+    }
     // A texel more than the reach, so the last texels a light reaches are traced whole.
     u.uReach = Number.isFinite(job.reach) ? job.reach + 2 * texel : NO_REACH;
     u.uTexel = texel;

@@ -5,6 +5,8 @@ export const toolbarEdit = {
   'toolbarEdit.move.description': 'Select and move tokens, or point at the map with the laser pointer.',
   'toolbarEdit.fog.label': 'Fog of war',
   'toolbarEdit.fog.description': 'Hide parts of the map from your players and reveal them as they explore.',
+  'toolbarEdit.terrain.label': 'Terrain',
+  'toolbarEdit.terrain.description': 'Paint cell heights, difficult terrain, contour regions and stairs.',
   'toolbarEdit.draw.label': 'Draw',
   'toolbarEdit.draw.description': 'Draw, write and stamp on the map, and erase it again.',
   'toolbarEdit.measure.label': 'Measure',

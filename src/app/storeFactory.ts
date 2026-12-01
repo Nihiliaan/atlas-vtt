@@ -56,6 +56,7 @@ import { createRoomsSlice, DEFAULT_ROOM_TOOL, type RoomsSlice } from './stores/r
 import { createTableModeActions, type TableModeSlice } from './stores/tableModeSlice';
 import { createLiquidsActions, type LiquidsSlice } from './stores/liquidsSlice';
 import { createMeasuresActions, type MeasuresSlice } from './stores/measuresSlice';
+import { createTerrainActions, type TerrainSlice } from './stores/terrainSlice';
 import { createAnnotationsActions, type AnnotationsSlice } from './stores/annotationsSlice';
 import { createFogActions, type FogSlice } from './stores/fogSlice';
 import { createTurnMovesActions, type TurnMovesSlice } from './stores/turnMovesSlice';
@@ -221,6 +222,14 @@ export interface ViewAtlasState extends ViewState {
   leaveTableMode: TableModeSlice['leaveTableMode'];
   // Water, lava and acid that move on animated maps (from liquidsSlice.ts)
   addLiquids: LiquidsSlice['addLiquids'];
+  // Grid terrain cells, contours & stairs (from terrainSlice.ts)
+  setTerrainCells: TerrainSlice['setTerrainCells'];
+  clearTerrainCells: TerrainSlice['clearTerrainCells'];
+  applyContourRegion: TerrainSlice['applyContourRegion'];
+  adjustTerrainHeightAt: TerrainSlice['adjustTerrainHeightAt'];
+  addTerrainStair: TerrainSlice['addTerrainStair'];
+  deleteContour: TerrainSlice['deleteContour'];
+  deleteTerrainStair: TerrainSlice['deleteTerrainStair'];
   // Measurements that stay on the map (from measuresSlice.ts)
   addMeasure: MeasuresSlice['addMeasure'];
   updateMeasure: MeasuresSlice['updateMeasure'];
@@ -298,6 +307,7 @@ export interface ViewAtlasState extends ViewState {
   setMeasureTool: UISlice['setMeasureTool'];
   setDrawTool: UISlice['setDrawTool'];
   setFogTool: UISlice['setFogTool'];
+  setTerrainTool: UISlice['setTerrainTool'];
   setLightingTool: UISlice['setLightingTool'];
   setToolSwitch: UISlice['setToolSwitch'];
   setHeldTokens: UISlice['setHeldTokens'];
@@ -985,6 +995,7 @@ export function createViewAtlasStore(app: App, viewId: string, plugin?: AtlasVTT
           ...createRoomsSlice(set, (stabilize) => saveStabilizer(app, stabilize)),
           ...createTableModeActions(set),
           ...createLiquidsActions(set),
+          ...createTerrainActions(set),
           ...createMeasuresActions(set),
           ...createTurnMovesActions(set),
           ...createPlayerFramesActions(set),

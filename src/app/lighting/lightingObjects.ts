@@ -61,10 +61,19 @@ export function readLight(value: unknown): LightSource | null {
 function lightOf(value: Record<string, unknown>): LightSource | null {
   const emission = readEmission(value.emission);
   if (typeof value.id !== 'string' || !finite(value.x) || !finite(value.y) || !emission) return null;
-  const { rotation, area, ...rest } = value;
+  const { rotation, area, elevation, onGround, ...rest } = value;
   const surface = area === undefined || emission.darkness ? null : readArea(area);
-  if (emission === value.emission && (rotation === undefined || finite(rotation)) && (area === undefined || surface)) return value as unknown as LightSource;
-  return { ...rest, ...(finite(rotation) && { rotation }), ...(surface && { area: surface }), emission } as unknown as LightSource;
+  const validElev = elevation === undefined || finite(elevation);
+  const validGround = onGround === undefined || typeof onGround === 'boolean';
+  if (emission === value.emission && (rotation === undefined || finite(rotation)) && (area === undefined || surface) && validElev && validGround) return value as unknown as LightSource;
+  return {
+    ...rest,
+    ...(finite(rotation) && { rotation }),
+    ...(surface && { area: surface }),
+    ...(finite(elevation) && { elevation }),
+    ...(typeof onGround === 'boolean' && { onGround }),
+    emission,
+  } as unknown as LightSource;
 }
 
 /** The lights of a store's `objects.lights` that can be read, the same list for as long as the record is unchanged. */

@@ -27,8 +27,13 @@ import type { LayerVisibility } from '../playerSafeFrame';
 import type { DragRulerView } from './DragRulerView';
 import { levelObjects } from '../../levels/levelObjects';
 import { computeTokenPixelSize, tokenDiameterInCells } from './tokenSizing';
+import { movementWalls, reaches, type MoveWalls } from '../../online/movement';
+import { wallList } from '../../vision/wallList';
+import { findWallCornerWaypoint, pruneCollinearWaypoints, sameRulerPoint } from './dragRulerPath';
 import { difficultCells } from '../../mapFeatures/featureIndex';
 import { mapFeatureList } from '../../mapFeatures/mapFeatures';
+import { isTokenOnGround } from '../../measure/tokenHeight';
+import { effectiveTerrainIndex } from '../../terrain/effectiveTerrain';
 import { mapTokens } from '../../tokens/offMap';
 import type { TokenEntity } from '../../types';
 import type { TokenMovement } from './tokenMovement';
@@ -51,6 +56,8 @@ export class DragRuler {
   private tokenId: string | null = null;
   /** The snapped start followed by every waypoint. */
   private waypoints: Point[] = [];
+  /** Indices in `waypoints` that were automatically inserted when rounding a wall corner. */
+  private autoWaypointIndices = new Set<number>();
   private landing: Point | null = null;
   /** Where the dragged token is drawn now: the line ends under its centre, wherever it snaps to. */
   private tip: Point | null = null;
@@ -74,6 +81,7 @@ export class DragRuler {
     this.leftTokenId = null;
     this.tokenId = tokenId;
     this.waypoints = [this.snap(origin)];
+    this.autoWaypointIndices.clear();
     this.keyWindow = activeWindow;
     this.keyWindow.addEventListener('keydown', this.onKeyDown, true);
   }
@@ -81,7 +89,11 @@ export class DragRuler {
   /** Measures to the cell a token at `position` would snap to, and draws the line to `position` itself. */
   update(position: Point): void {
     if (!this.tokenId) return;
-    this.landing = this.snap(position);
+    const prevLanding = this.landing;
+    const nextLanding = this.snap(position);
+    this.updateCornerWaypoints(prevLanding, nextLanding);
+    this.landing = nextLanding;
+    pruneCollinearWaypoints(this.waypoints, null, this.autoWaypointIndices);
     this.tip = { x: position.x, y: position.y };
     this.redraw();
   }
@@ -94,6 +106,7 @@ export class DragRuler {
     if (left === null) return;
     this.tokenId = null;
     this.waypoints = [];
+    this.autoWaypointIndices.clear();
     this.landing = null;
     this.tip = null;
     this.leftTokenId = left;
@@ -163,8 +176,9 @@ export class DragRuler {
    */
   addWaypoint(): boolean {
     const last = this.waypoints[this.waypoints.length - 1];
-    if (!this.tokenId || !this.landing || !this.shown() || (last && samePoint(last, this.landing))) return false;
+    if (!this.tokenId || !this.landing || !this.shown() || (last && sameRulerPoint(last, this.landing))) return false;
     this.waypoints.push(this.landing);
+    pruneCollinearWaypoints(this.waypoints, null, this.autoWaypointIndices);
     this.redraw();
     return true;
   }
@@ -196,10 +210,22 @@ export class DragRuler {
     this.refreshVisibility();
   }
 
-  /** What a path costs a token `size` cells wide, in grid cells: its length by the diagonal rule, and difficult terrain as the rules price it. */
+  /** What a path costs a token `size` cells wide, in grid cells: its length by the diagonal rule, terrain height/type and token profile. */
   private cost(points: readonly Point[], grid: GridGeometry, settings: MeasurementSettings, size = this.tokenSize()): number {
-    const features = mapFeatureList(levelObjects(this.store.getState()).mapFeatures);
-    const rules = { diagonalRule: settings.diagonalRule, difficultTerrain: settings.difficultTerrain, difficult: difficultCells(features) };
+    const objects = levelObjects(this.store.getState());
+    const features = mapFeatureList(objects.mapFeatures);
+    const terrain = effectiveTerrainIndex(grid, objects);
+    const token = this.token();
+    const rules = {
+      diagonalRule: settings.diagonalRule,
+      difficultTerrain: settings.difficultTerrain,
+      difficult: difficultCells(features),
+      terrain,
+      unitDistance: settings.unitDistance,
+      onGround: isTokenOnGround(token),
+      tokenSize: size,
+      movementProfile: token?.movementProfile,
+    };
     return movementCostInCells(grid, this.cellPath(points, grid, size), rules, this.snapsToGrid() ? tokenDiameterInCells(size) : 1);
   }
 
@@ -243,8 +269,51 @@ export class DragRuler {
     const size = tokenId ? mapTokens(levelObjects(this.store.getState()))[tokenId]?.size : undefined;
     return size || 1;
   }
+
+  private levelMoveWalls(): MoveWalls | null {
+    const walls = wallList(levelObjects(this.store.getState()).walls);
+    if (walls.length === 0) return null;
+    return movementWalls(walls, null);
+  }
+
+  /**
+   * Inserts an automatic corner waypoint when a drag rounds a wall corner (so the ruler path
+   * does not cut through the corner and price terrain behind the wall), and prunes trailing
+   * auto-waypoints when the drag returns to a direct line of sight.
+   */
+  private updateCornerWaypoints(prevLanding: Point | null, nextLanding: Point): void {
+    const walls = this.levelMoveWalls();
+    if (!walls) return;
+
+    // Prune trailing auto-inserted corner waypoints if an earlier waypoint has clear reach to nextLanding
+    while (this.waypoints.length > 1) {
+      const lastIndex = this.waypoints.length - 1;
+      if (!this.autoWaypointIndices.has(lastIndex)) break;
+      const earlier = this.waypoints[lastIndex - 1]!;
+      if (!reaches(walls, earlier, nextLanding)) break;
+      this.waypoints.pop();
+      this.autoWaypointIndices.delete(lastIndex);
+    }
+
+    const last = this.waypoints[this.waypoints.length - 1];
+    if (!last || sameRulerPoint(last, nextLanding) || reaches(walls, last, nextLanding)) return;
+
+    const gridSize = this.gridSystem.getOptions().size || 70;
+    const corner = findWallCornerWaypoint(walls, last, nextLanding, (p) => this.snap(p), gridSize);
+    if (corner) {
+      this.autoWaypointIndices.add(this.waypoints.length);
+      this.waypoints.push(corner);
+      return;
+    }
+
+    if (prevLanding && !sameRulerPoint(prevLanding, nextLanding) && !sameRulerPoint(last, prevLanding)
+      && reaches(walls, last, prevLanding) && reaches(walls, prevLanding, nextLanding)) {
+      this.autoWaypointIndices.add(this.waypoints.length);
+      this.waypoints.push(prevLanding);
+    }
+  }
 }
 
 function samePoint(a: Point, b: Point): boolean {
-  return Math.abs(a.x - b.x) < 0.5 && Math.abs(a.y - b.y) < 0.5;
+  return sameRulerPoint(a, b);
 }

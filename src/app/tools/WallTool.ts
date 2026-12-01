@@ -32,13 +32,13 @@ export class WallTool {
   private freeformPoints: Array<{ x: number; y: number }> = [];
   private isFreeformDrawing: boolean = false;
 
-  constructor(eventBus: EventEmitter) {
+  constructor(eventBus: EventEmitter, initial?: Partial<WallToolSettings>) {
     this.eventBus = eventBus;
     this.settings = {
-      mode: 'point-to-point',
-      subMode: 'draw',
-      wallType: 'solid',
-      lightPreset: null,
+      mode: initial?.mode ?? 'point-to-point',
+      subMode: initial?.subMode ?? 'draw',
+      wallType: initial?.wallType ?? 'solid',
+      lightPreset: initial?.lightPreset ?? null,
     };
   }
 

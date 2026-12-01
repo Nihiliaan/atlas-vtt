@@ -1,5 +1,6 @@
 import { TILE_RAYS } from '../../../lighting/lightingConstants';
 import { GLSL_VERSION, MAX_STEPS, TRACE_GLSL, fieldGlsl } from './glsl';
+import { HEIGHT_3D_GLSL } from './heightGlsl';
 
 /**
  * A tile pass covers the corner `uExtent` (0..1) of its target, so passes can draw into scratch
@@ -44,6 +45,7 @@ export const tileFragment = `${GLSL_VERSION}
 in vec2 vUv;
 uniform vec4 uTileRect;
 uniform vec2 uLight;
+uniform float uLightZ;
 uniform float uFlame;
 uniform float uReach;
 uniform float uRays;
@@ -51,6 +53,7 @@ uniform float uOffsets[${TILE_RAYS}];
 out vec4 finalColor;
 ${TILE_CLEARANCE_GLSL}
 ${TRACE_GLSL}
+${HEIGHT_3D_GLSL}
 
 bool coneClear(vec2 p) {
   vec2 d = uLight - p;
@@ -75,10 +78,13 @@ void main() {
   float vis = 0.0;
   // The tile is a square around the light's reach: its corners beyond it get no light anyway.
   if (distance(p, uLight) <= uReach && clearance(p) > 0.0) {
-    if (coneClear(p)) vis = 1.0;
+    float tz = uFiniteWallCount > 0 ? terrainElevAt(p) : 0.0;
+    bool centerClear3D = uFiniteWallCount == 0 || finiteWallsClear(uLight, uLightZ, p, tz);
+    if (coneClear(p) && centerClear3D) {
+      vis = 1.0;
     // The rule counts light from the flame's middle: where that is hidden, the flame's edge
     // lights nothing, so a shadow's penumbra lies inside the rule's reach, never past it.
-    else if (reaches(p, uLight)) {
+    } else if (centerClear3D && reaches(p, uLight)) {
       vec2 dir = normalize(uLight - p + vec2(1e-6));
       vec2 across = vec2(-dir.y, dir.x) * uFlame;
       float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
@@ -89,7 +95,8 @@ void main() {
         float lo = k > 0 ? uOffsets[k - 1] : -1.0;
         float hi = k + 1 < rays ? uOffsets[k + 1] : 1.0;
         float x = uOffsets[k] + jitter * (jitter < 0.0 ? uOffsets[k] - lo : hi - uOffsets[k]);
-        if (reaches(p, uLight + across * x)) hit += 1.0;
+        vec2 flamePt = uLight + across * x;
+        if (reaches(p, flamePt) && (uFiniteWallCount == 0 || finiteWallsClear(flamePt, uLightZ, p, tz))) hit += 1.0;
       }
       // Half the flame shows on the rule's shadow edge: the penumbra fades to nothing there.
       vis = max(0.0, 2.0 * hit / float(rays) - 1.0);

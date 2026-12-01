@@ -38,7 +38,7 @@ export function usePanelDismissal(root: RefObject<HTMLElement | null>, on: boole
       const target = event.target as Partial<Element> | null;
       if (event.button !== 0 || typeof target?.closest !== 'function' || covered(panel)) return;
       // The host's button that opens and closes the log does that itself: closing here would open it again.
-      if (target.closest(`.atlas-online-log, ${LOG_TOGGLE}`) === null) latest.current.close();
+      if (target.closest(`.atlas-online-log, ${LOG_TOGGLE}, [data-hud-panel="table-log"]`) === null) latest.current.close();
     };
     view.addEventListener('keydown', onKey, true);
     doc.addEventListener('pointerdown', onPress, true);

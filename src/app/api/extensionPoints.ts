@@ -1,4 +1,5 @@
 import type { SettingMount, TokenOverlay } from './apiTypes';
+import type { EyeHeightFormulaEntry } from '../vision/eyeElevation';
 
 /** What other plugins added to one part of Atlas, in the order they added it; a new array on every change. */
 export class Extensions<T> {
@@ -37,3 +38,5 @@ export class Extensions<T> {
 export const appearanceSettings = new Extensions<SettingMount>();
 /** Pictures other plugins draw over every token. */
 export const tokenOverlays = new Extensions<TokenOverlay>();
+/** Custom eye-height formulas registered by external plugins. */
+export const eyeHeightFormulas = new Extensions<EyeHeightFormulaEntry>();

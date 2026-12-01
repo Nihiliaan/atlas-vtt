@@ -25,6 +25,7 @@ import { DrawToolBar } from '../packages/components/toolbar/DrawToolBar';
 import { LightingToolBar } from '../packages/components/toolbar/LightingToolBar';
 import { MeasureToolBar } from '../packages/components/toolbar/MeasureToolBar';
 import { FogToolBar } from '../packages/components/toolbar/FogToolBar';
+import { TerrainToolBar } from '../packages/components/toolbar/TerrainToolBar';
 import { FloorPositionBar } from './components/levels/FloorPositionBar';
 import { DMScreenFromStore } from './components/DMScreen';
 import { DungeonGeneratorOverlay } from '../packages/components/dungeon-generator/DungeonGeneratorOverlay';
@@ -302,6 +303,7 @@ export const UIRoot: React.FC<UIRootProps> = ({ app, view, pixiApp }) => {
             options={(
               <>
                 {!isPlayerView && <PanelBoundary name="the fog tools"><FogToolBar /></PanelBoundary>}
+                {!isPlayerView && <PanelBoundary name="the terrain tools"><TerrainToolBar /></PanelBoundary>}
                 {!isPlayerView && <PanelBoundary name="the lighting tools"><LightingToolBar /></PanelBoundary>}
                 <PanelBoundary name="the measure tools"><MeasureToolBar playerView={isPlayerView} /></PanelBoundary>
                 {!isPlayerView && <PanelBoundary name="the floor positioning"><FloorPositionBar /></PanelBoundary>}

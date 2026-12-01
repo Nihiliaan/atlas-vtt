@@ -178,7 +178,9 @@ export class WallInteraction {
 
   private deleteSelection(): void {
     this.keepShownSelection();
-    this.store.getState().removeObjects([...this.selectedWallIds, ...this.selectedLightIds]);
+    const walls = levelObjects(this.store.getState()).walls;
+    const deletableWalls = Array.from(this.selectedWallIds).filter((id) => !walls[id]?.autoTerrain);
+    this.store.getState().removeObjects([...deletableWalls, ...this.selectedLightIds]);
     if (this.selectedWallIds.size > 0) {
       this.selectedWallIds.clear();
       this.wallRenderer.setSelectedWalls([]);
@@ -241,7 +243,7 @@ export class WallInteraction {
   }
 
   /** Changes all selected walls alike, as one undo step: the side they let light through, what they block, whether they are limited. */
-  updateSelected(changes: Partial<Pick<WallSegment, 'direction' | 'blocks' | 'limited'>>): void {
+  updateSelected(changes: Partial<Pick<WallSegment, 'direction' | 'blocks' | 'limited' | 'blocksMovement' | 'bottomElevation' | 'topElevation'>>): void {
     this.keepShownSelection();
     const state = this.store.getState();
     runHistoryTransaction(this.store, () => this.selectedWallIds.forEach((id) => state.patchObject('walls', id, changes)));
@@ -378,11 +380,12 @@ export class WallInteraction {
   private holdJoint(wallId: string, vertex: 'p1' | 'p2', pressedAt: Point, plain: boolean): void {
     const walls = levelObjects(this.store.getState()).walls;
     const wall = walls[wallId];
-    if (!wall) return;
+    if (!wall || wall.autoTerrain) return;
     this.endDrag();
     this.endLineDrag();
     const joint = { ...wall[vertex] };
-    const ends = endsAt(joint, walls);
+    const ends = endsAt(joint, walls).filter((end) => !walls[end.wallId]?.autoTerrain);
+    if (ends.length === 0) return;
     const farEnds = ends.flatMap((end) => walls[end.wallId]?.[end.end === 'p1' ? 'p2' : 'p1'] ?? []);
     this.drag = { joint, pressedAt, ends, farEnds, moved: false, plain };
   }
@@ -390,14 +393,15 @@ export class WallInteraction {
   /** Takes hold of the walls a press on one of their lines moves: the selection it is in, else the chain it belongs to. */
   private holdWalls(wallId: string, pressedAt: Point, plain: boolean): void {
     const walls = levelObjects(this.store.getState()).walls;
-    if (!walls[wallId]) return;
+    if (!walls[wallId] || walls[wallId]?.autoTerrain) return;
     this.endDrag();
     this.endLineDrag();
     const origins = new Map<string, { p1: Point; p2: Point }>();
     for (const id of this.selectedWallIds) {
       const moving = walls[id];
-      if (moving) origins.set(id, { p1: { ...moving.p1 }, p2: { ...moving.p2 } });
+      if (moving && !moving.autoTerrain) origins.set(id, { p1: { ...moving.p1 }, p2: { ...moving.p2 } });
     }
+    if (origins.size === 0) return;
     this.lineDrag = { wallId, pressedAt, origins, snap: null, moved: false, plain };
   }
 

@@ -10,6 +10,7 @@ import { CapsuleField } from './CapsuleField';
 import type { GpuPacer } from './GpuPacer';
 import { LimitedTileMask } from './LimitedTileMask';
 import { TileTracer, type TileJob, type TileTracerOptions } from './TileTracer';
+import type { HeightData } from './HeightData';
 import type { EngineLight } from './types';
 
 /** A light's traced visibility, at the spot it was placed. */
@@ -72,10 +73,17 @@ export class TileCache {
   private readonly entries = new Map<string, Entry>();
   /** The one-way walls' field of a moving light's tile, moved along with it from tile to tile: one per build cost an allocation every frame of a drag. */
   private movingOneWay: CapsuleField | null = null;
+  private lastHeightVersion = -1;
 
   /** Tiles never reach past the map (rounded up to the texel grid), however far a light shines. */
-  constructor(private readonly renderer: Renderer, private readonly field: CapsuleField, private readonly bounds: MapBounds, tracing: TileTracerOptions = {}) {
-    this.tracer = new TileTracer(renderer, field, tracing);
+  constructor(
+    private readonly renderer: Renderer,
+    private readonly field: CapsuleField,
+    private readonly bounds: MapBounds,
+    tracing: TileTracerOptions = {},
+    private readonly heightData?: HeightData,
+  ) {
+    this.tracer = new TileTracer(renderer, field, tracing, heightData);
     this.limited = new LimitedTileMask(renderer, field.texel);
   }
 
@@ -96,6 +104,9 @@ export class TileCache {
    * it); true when a tile was built, dropped or replaced.
    */
   sync(lights: readonly EngineLight[], walls: readonly WallSegment[], changed: readonly Rect[] | 'all', pacer: TilePacer = AT_ONCE): boolean {
+    const hv = this.heightData?.version ?? 0;
+    const effectiveChanged = hv !== this.lastHeightVersion ? 'all' : changed;
+    this.lastHeightVersion = hv;
     let dirty = false;
     let started = false;
     const keys = new Set(lights.map((light) => light.key));
@@ -112,7 +123,7 @@ export class TileCache {
       const pending = entry?.build;
       // A light that rests where its quick tile was traced is traced in full.
       const rested = !light.moving && !pending && !!entry?.tile?.moving;
-      if (entry && !rested && sameShape(pending?.light ?? entry.light, light) && !touches(pending?.job.rect ?? entry.tile?.rect ?? null, changed)) {
+      if (entry && !rested && sameShape(pending?.light ?? entry.light, light) && !touches(pending?.job.rect ?? entry.tile?.rect ?? null, effectiveChanged)) {
         if (pending) pending.light = light;
         else entry.light = light;
         continue;
@@ -121,7 +132,7 @@ export class TileCache {
         entry = { light, tile: null, build: null };
         this.entries.set(light.key, entry);
       }
-      if (entry.tile && touches(entry.tile.rect, changed)) {
+      if (entry.tile && touches(entry.tile.rect, effectiveChanged)) {
         this.dropTile(entry);
         dirty = true;
       }
@@ -196,7 +207,11 @@ export class TileCache {
     }
     const limited = blocking.limited.length > 0;
     // What limited walls stop is taken out on the field's own texels.
-    const job = this.tracer.begin([placed.x, placed.y], placed.flame, rect, oneWay, { moving: !!light.moving, reach: light.dim * LIGHT_REACH });
+    const job = this.tracer.begin([placed.x, placed.y], placed.flame, rect, oneWay, {
+      moving: !!light.moving,
+      reach: light.dim * LIGHT_REACH,
+      elevation: light.elevation ?? 0,
+    });
     return { light, job, placed, walls, limited };
   }
 
@@ -283,7 +298,7 @@ function destroyTile(tile: Tile | null): void {
 
 /** Whether two lights trace the same tile: an area light's by its area, its reach and its bright range, which weigh its rays. */
 function sameShape(a: EngineLight, b: EngineLight): boolean {
-  return a.x === b.x && a.y === b.y && a.dim === b.dim && a.flame === b.flame && a.surface === b.surface && (!a.surface || a.bright === b.bright);
+  return a.x === b.x && a.y === b.y && (a.elevation ?? 0) === (b.elevation ?? 0) && a.dim === b.dim && a.flame === b.flame && a.surface === b.surface && (!a.surface || a.bright === b.bright);
 }
 
 function touches(rect: Rect | null, changed: readonly Rect[] | 'all'): boolean {

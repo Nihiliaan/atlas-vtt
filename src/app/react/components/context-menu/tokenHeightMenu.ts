@@ -1,7 +1,20 @@
 import type { StoreApi } from 'zustand';
 import type { ContextMenuEntry, MenuStepper } from './AtlasContextMenu';
 import type { MeasurementSettings } from '../../../grid/measurementFormat';
-import { countsHeight, heightField, MAX_TOKEN_HEIGHT, signedHeight, steppedHeight, tokenHeight } from '../../../measure/tokenHeight';
+import { levelObjects } from '../../../levels/levelObjects';
+import {
+  countsHeight,
+  groundHeightAtFootprint,
+  isTokenOnGround,
+  manualHeightPatch,
+  MAX_TOKEN_HEIGHT,
+  onGroundPatch,
+  signedHeight,
+  steppedHeight,
+  tokenHeight,
+} from '../../../measure/tokenHeight';
+import { effectiveTerrainIndex } from '../../../terrain/effectiveTerrain';
+import { EYE_HEIGHT_PRESETS, tokenEyeElevation, type EyeHeightPresetId } from '../../../vision/eyeElevation';
 import type { ViewAtlasState } from '../../../storeFactory';
 import { t } from '../../../i18n';
 
@@ -24,16 +37,64 @@ export function tokenHeightSubmenu(store: HeightStore, tokenIds: readonly string
     const state = store.getState();
     state.updateTokens(tokenIds.flatMap((id) => {
       const token = state.objects.tokens[id];
-      return token ? [{ id, changes: heightField(next(tokenHeight(token))) }] : [];
+      return token ? [{ id, changes: manualHeightPatch(next(tokenHeight(token))) }] : [];
     }));
+  };
+  const putOnGround = (): void => {
+    const state = store.getState();
+    const grid = state.grid;
+    const terrain = effectiveTerrainIndex(grid, levelObjects(state));
+    const snaps = grid?.snapToGrid ?? true;
+    state.updateTokens(tokenIds.flatMap((id) => {
+      const token = state.objects.tokens[id];
+      if (!token) return [];
+      const groundElev = grid ? groundHeightAtFootprint(grid, token, token.size || 1, terrain, snaps) : 0;
+      return [{ id, changes: onGroundPatch(groundElev) }];
+    }));
+  };
+  const setOffGround = (): void => {
+    const state = store.getState();
+    state.updateTokens(tokenIds.flatMap((id) => (
+      state.objects.tokens[id] ? [{ id, changes: { onGround: false } }] : []
+    )));
   };
   const children = (): ContextMenuEntry[] => {
     const settings = measurement();
     const heights = heightsNow();
+    const tokens = store.getState().objects.tokens;
+    const allOnGround = tokenIds.every((id) => {
+      const tok = tokens[id];
+      return tok ? isTokenOnGround(tok) : true;
+    });
+    const allOffGround = tokenIds.every((id) => {
+      const tok = tokens[id];
+      return tok ? !isTokenOnGround(tok) : false;
+    });
     const step = (steps: number): void => setHeights((height) => steppedHeight(height, steps, settings));
+    const firstTok = tokenIds.map((id) => tokens[id]).find(Boolean);
+    const eyeElev = firstTok ? Math.round(tokenEyeElevation(firstTok, { unitDistance: settings.unitDistance }) * 10) / 10 : 0;
+    const currentPreset: EyeHeightPresetId = firstTok?.eyeHeightPreset ?? 'standing';
+    const setPreset = (preset: EyeHeightPresetId): void => {
+      const s = store.getState();
+      s.updateTokens(tokenIds.flatMap((id) => (
+        s.objects.tokens[id] ? [{ id, changes: { eyeHeightPreset: preset === 'standing' ? undefined : preset } }] : []
+      )));
+    };
     return [
       { type: 'item', label: t('token.height'), keepOpen: true, onClick: () => undefined, stepper: heightStepper(heights, settings, step) },
-      { type: 'item', label: t('token.onTheFloor'), keepOpen: true, disabled: heights.every((height) => height === 0), onClick: () => setHeights(() => 0) },
+      { type: 'item', label: t('token.onTheFloor'), keepOpen: true, disabled: allOnGround, onClick: putOnGround },
+      { type: 'item', label: 'Off ground', keepOpen: true, disabled: allOffGround, onClick: setOffGround },
+      {
+        type: 'submenu',
+        label: `Eye (${signedHeight(eyeElev, settings)})`,
+        children: () => EYE_HEIGHT_PRESETS.map((p) => ({
+          type: 'item' as const,
+          label: p.id === 'standing' ? 'Standing' : p.id === 'crouching' ? 'Crouching' : 'Prone',
+          checked: currentPreset === p.id,
+          keepOpen: true,
+          onClick: () => setPreset(p.id),
+        })),
+      },
     ];
   };
   const subscribe = (onChange: () => void): (() => void) =>

@@ -37,7 +37,7 @@ type MarkerState = Pick<ViewAtlasState, 'lighting' | 'activeTool'>;
 
 /** Lit scenes show their lights' markers, and the lighting tool shows them in any scene. */
 export function lightMarkersShown({ lighting, activeTool }: MarkerState): boolean {
-  return lighting.enabled || activeTool === 'wall';
+  return lighting.enabled || activeTool === 'wall' || activeTool === 'terrain';
 }
 
 interface Marker {

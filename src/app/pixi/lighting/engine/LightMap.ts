@@ -1,4 +1,4 @@
-import { Container, Mesh, UniformGroup, type Geometry, type Renderer, type RenderTexture, type Shader } from 'pixi.js';
+import { Container, Mesh, Sprite, UniformGroup, type Geometry, type Renderer, type RenderTexture, type Shader } from 'pixi.js';
 import { HALO, LIGHT_LEVELS, REFLECTION, softEdge } from '../../../lighting/lightingConstants';
 import type { Rect } from '../../../lighting/segments';
 import type { VisionCone } from '../../../vision/visionCone';
@@ -58,6 +58,9 @@ export class LightMap {
   private readonly darkSlots: DarknessMesh[] = [];
   private readonly quad: Quad = createQuad();
   private readonly geometry: Geometry = quadGeometry(this.quad);
+  /** Cached static-only lights texture when mixing static and dynamic/flickering lights without darkness. */
+  private staticTexture: RenderTexture | null = null;
+  private staticSprite: Sprite | null = null;
   /** The meshes were put in an order of priority: the next draw without a darkness puts them back. */
   private ordered = false;
   /** Bound to idle slots, so no slot keeps a tile texture its owner may destroy. */
@@ -68,8 +71,37 @@ export class LightMap {
     this.world = [this.texture.source.pixelWidth * texel, this.texture.source.pixelHeight * texel];
   }
 
+  /** Renders `staticLights` into the offscreen `staticTexture` cache. */
+  drawStatic(staticLights: readonly DrawnLight[]): void {
+    const { pixelWidth, pixelHeight } = this.texture.source;
+    this.staticTexture ??= createTarget(pixelWidth, pixelHeight, 'rgba16float');
+    if (!this.staticSprite) {
+      this.staticSprite = new Sprite(this.staticTexture);
+      this.staticSprite.blendMode = 'normal';
+      this.staticSprite.zIndex = -1;
+      this.staticSprite.width = this.world[0];
+      this.staticSprite.height = this.world[1];
+      this.staticSprite.visible = false;
+      this.scene.addChildAt(this.staticSprite, 0);
+    }
+    this.staticSprite.visible = false;
+    this.renderLights(staticLights, this.staticTexture);
+  }
+
+  /** Draws `staticTexture` (via `staticSprite`) followed by `dynamicLights` into `this.texture`. */
+  drawWithStatic(dynamicLights: readonly DrawnLight[]): void {
+    if (this.staticSprite) this.staticSprite.visible = true;
+    this.renderLights(dynamicLights, this.texture);
+    if (this.staticSprite) this.staticSprite.visible = false;
+  }
+
   /** `lights` in their order of priority: a darkness source takes the light drawn before it out of its area instead of adding any. */
   draw(lights: readonly (DrawnLight | DrawnDarkness)[]): void {
+    if (this.staticSprite) this.staticSprite.visible = false;
+    this.renderLights(lights, this.texture);
+  }
+
+  private renderLights(lights: readonly (DrawnLight | DrawnDarkness)[], target: RenderTexture): void {
     const shining = lights.filter((light): light is DrawnLight => !isDarkness(light));
     const dark = lights.filter(isDarkness);
     while (this.slots.length < shining.length) this.slots.push(this.createSlot());
@@ -109,7 +141,7 @@ export class LightMap {
     });
     // Without a darkness the meshes stay in the order they were made: lights only add up.
     if (dark.length > 0 || this.ordered) this.order(lights, shining, dark);
-    renderInto(this.renderer, this.scene, this.texture, [0, 0, 0, 0]);
+    renderInto(this.renderer, this.scene, target, [0, 0, 0, 0]);
     for (const slot of this.slots) {
       slot.mesh.shader!.resources.uTile = this.placeholder.source;
       slot.mesh.shader!.resources.uDistance = this.placeholder.source;
@@ -179,6 +211,8 @@ export class LightMap {
     this.geometry.destroy();
     destroyQuad(this.quad);
     this.placeholder.destroy(true);
+    this.staticSprite?.destroy();
+    this.staticTexture?.destroy(true);
     this.texture.destroy(true);
   }
 }

@@ -45,9 +45,25 @@ interface Drawn {
  * taken back to the cell its footprint starts from (`tokenCenterShift`), then `movementCostInCells` by
  * the collection's diagonal and difficult terrain rules.
  */
-export function dragPathCells({ grid, measurement, difficult }: MeasureRules, path: readonly Point[], cells: number, snaps: boolean): number {
+export function dragPathCells(
+  { grid, measurement, difficult, terrain, terrainTypes }: MeasureRules,
+  path: readonly Point[],
+  cells: number,
+  snaps: boolean,
+  tokenOptions?: { readonly onGround?: boolean | undefined; readonly movementProfile?: import('../../terrain/tokenMovementProfile').TokenMovementProfile | undefined },
+): number {
   const shift = snaps ? tokenCenterShift(grid.type, grid.size, cells) : { x: 0, y: 0 };
-  const rules = { diagonalRule: measurement.diagonalRule, difficultTerrain: measurement.difficultTerrain, difficult: difficult ?? null };
+  const rules = {
+    diagonalRule: measurement.diagonalRule,
+    difficultTerrain: measurement.difficultTerrain,
+    difficult: difficult ?? null,
+    terrain,
+    terrainTypes,
+    unitDistance: measurement.unitDistance,
+    onGround: tokenOptions?.onGround ?? true,
+    tokenSize: cells,
+    movementProfile: tokenOptions?.movementProfile,
+  };
   return movementCostInCells(grid, path.map(({ x, y }) => ({ x: x - shift.x, y: y - shift.y })), rules, snaps ? tokenDiameterInCells(cells) : 1);
 }
 

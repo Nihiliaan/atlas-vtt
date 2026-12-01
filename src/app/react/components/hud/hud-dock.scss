@@ -44,11 +44,15 @@
       }
 
       .atlas-online-log--floating {
-        width: 100% !important;
-        height: 100% !important;
-        max-width: none !important;
-        max-height: none !important;
+        max-height: calc(100vh - 24px);
       }
+    }
+
+    &:is(.atlas-hud-dockable--sidebar, [data-hud-sized='true']) .atlas-hud-dockable__content .atlas-online-log--floating {
+      width: 100% !important;
+      height: 100% !important;
+      max-width: none !important;
+      max-height: none !important;
     }
   }
 

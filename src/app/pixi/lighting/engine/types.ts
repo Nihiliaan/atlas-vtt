@@ -1,4 +1,6 @@
 import type { Texture } from 'pixi.js';
+import type { GridGeometry } from '../../../grid/gridDistance';
+import type { TerrainIndex } from '../../../terrain/terrainGrid';
 import type { LightAnimation, SceneLighting } from '../../../types/lightingTypes';
 import type { WallSegment } from '../../../types/wallTypes';
 import type { SeenSpot } from '../../../vision/perception';
@@ -12,6 +14,8 @@ export interface EngineLight {
   key: string;
   x: number;
   y: number;
+  /** Absolute elevation of the light source in game units; unset is 0. */
+  elevation?: number;
   bright: number;
   dim: number;
   /** Radius of the flame before placement clamps it. */
@@ -91,6 +95,12 @@ export interface EngineScene extends Pick<SceneLighting, 'ambientColor' | 'explo
   ambient: number;
   /** The scene's ambient zones in their order, the same list while they stay; none draws exactly as before zones existed. */
   zones?: readonly EngineZone[];
+  /** Resolved terrain elevation index for 3D height-aware lighting & sight. */
+  terrain?: TerrainIndex;
+  /** Scene grid geometry used to map terrain cell elevations into world coordinates. */
+  grid?: GridGeometry;
+  /** Whether 3D height-aware lighting & sight are enabled; unset defaults to true. */
+  lighting3D?: boolean;
 }
 
 /**

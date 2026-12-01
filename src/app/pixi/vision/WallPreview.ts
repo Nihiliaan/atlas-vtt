@@ -1,4 +1,6 @@
 import { Graphics } from 'pixi.js';
+import type { MadeShape } from '../../annotations/madeDrawing';
+import { ellipsePoints, rectanglePoints } from '../../annotations/shapeOutlines';
 import type { Point } from '../../types/visionTypes';
 import { drawDashedLine } from './wallKindLook';
 
@@ -63,6 +65,67 @@ export class WallPreview {
   clearStroke(): void {
     this.stroke = [];
     this.graphics.clear();
+  }
+
+  /** Preview a wall gesture in progress (`line`, `pen`, `rectangle`, or `ellipse`). */
+  showShape(shape: MadeShape | null, joined: boolean = false): void {
+    this.graphics.clear();
+    if (!shape || shape.points.length === 0) return;
+    const g = this.graphics;
+    const color = 0xffffff;
+    if (shape.mode === 'pen') {
+      this.stroke = [...shape.points];
+      this.drawStroke();
+      return;
+    }
+    if (shape.mode === 'line') {
+      const pts = shape.points;
+      const lastIdx = pts.length - 1;
+      for (let i = 0; i < lastIdx; i++) {
+        const a = pts[i]!;
+        const b = pts[i + 1]!;
+        if (i < lastIdx - 1 || shape.closed) {
+          g.moveTo(a.x, a.y);
+          g.lineTo(b.x, b.y);
+          g.stroke({ width: 2.5, color, alpha: 0.9 });
+        } else {
+          drawDashedLine(g, a.x, a.y, b.x, b.y, color, 2, 6, 4);
+        }
+      }
+      if (shape.closed && pts.length >= 2) {
+        const last = pts[lastIdx]!;
+        const first = pts[0]!;
+        drawDashedLine(g, last.x, last.y, first.x, first.y, color, 2, 6, 4);
+      }
+      for (let i = 0; i < pts.length; i++) {
+        const p = pts[i]!;
+        if (i < lastIdx || shape.closed) {
+          g.circle(p.x, p.y, VERTEX_HANDLE_RADIUS + 1);
+          g.fill({ color, alpha: 0.9 });
+        }
+      }
+      const cursor = shape.closed ? pts[0]! : pts[lastIdx]!;
+      g.circle(cursor.x, cursor.y, VERTEX_HANDLE_RADIUS);
+      g.stroke({ width: 1.5, color, alpha: 0.7 });
+      if (joined || shape.closed) {
+        g.circle(cursor.x, cursor.y, VERTEX_HANDLE_RADIUS * 2);
+        g.stroke({ width: 2, color: this.accent(), alpha: 0.9 });
+      }
+      return;
+    }
+    if (shape.points.length < 2) return;
+    const [from, to] = [shape.points[0]!, shape.points[1]!];
+    const outline = shape.mode === 'rectangle' ? rectanglePoints(from, to) : ellipsePoints(from, to);
+    if (outline.length < 2) return;
+    g.moveTo(outline[0]!.x, outline[0]!.y);
+    for (let i = 1; i < outline.length; i++) {
+      g.lineTo(outline[i]!.x, outline[i]!.y);
+    }
+    g.stroke({ width: 2.5, color, alpha: 0.85 });
+    g.circle(from.x, from.y, VERTEX_HANDLE_RADIUS + 1);
+    g.fill({ color, alpha: 0.9 });
+    g.circle(to.x, to.y, VERTEX_HANDLE_RADIUS);
+    g.stroke({ width: 1.5, color, alpha: 0.7 });
   }
 
   private drawStroke(): void {

@@ -1,7 +1,7 @@
 import type { TapPlacing } from '../types/tapPlacing';
 
-/** How the lighting tool draws walls: corner by corner, as a stroke, or as a shape's outline. */
-export type WallToolMode = 'point-to-point' | 'freeform' | 'shape';
+/** How the lighting tool draws walls: line/polyline, freehand, rectangle, or ellipse (plus legacy 'shape'). */
+export type WallToolMode = 'point-to-point' | 'freeform' | 'rectangle' | 'ellipse' | 'shape';
 
 /** What the lighting tool does with a click. `'select'` takes the walls instead of making anything. */
 export type WallToolSubMode = 'select' | 'draw' | 'place-light' | 'light-zone' | 'level-surface' | 'explored-memory' | 'rooms';
@@ -28,6 +28,6 @@ export const DEFAULT_LIGHTING_TOOL: LightingToolOptions = { mode: 'rooms', drawM
  */
 export function lightingTapPlacing({ mode, drawMode }: LightingToolOptions, underWay: boolean): TapPlacing | null {
   if (underWay) return 'taps';
-  if (mode === 'rooms' || mode === 'explored-memory' || (mode === 'draw' && (drawMode === 'freeform' || drawMode === 'shape'))) return null;
+  if (mode === 'rooms' || mode === 'explored-memory' || (mode === 'draw' && drawMode !== 'point-to-point')) return null;
   return 'press';
 }

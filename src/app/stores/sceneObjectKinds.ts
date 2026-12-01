@@ -50,6 +50,9 @@ export const OBJECT_KINDS: Readonly<Record<ObjectCollection, KindRules>> = {
   mapFeatures: {},
   liquids: {},
   measures: { popover: 'measurePopover' },
+  terrain: {},
+  contours: {},
+  terrainStairs: {},
 };
 
 export const OBJECT_COLLECTIONS = Object.keys(OBJECT_KINDS) as readonly ObjectCollection[];

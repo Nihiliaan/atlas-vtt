@@ -1,3 +1,4 @@
+import React from 'react';
 import { LIMITED_WALLS } from '../../featureFlags';
 import { readLight, readWall } from '../../lighting/lightingObjects';
 import type { ViewAtlasStore } from '../../storeFactory';
@@ -108,12 +109,14 @@ export function showWallMenu(context: LightingMenuContext, worldX: number, world
     if (doorRemoval) entries.push({ type: 'item', label: t('wall.removeDoor'), icon: 'brick-wall', onClick: () => walls.apply(doorRemoval) });
   }
 
-  // A wall clicked along its length takes a new point there, which can then be dragged; a door stays one piece.
+  // A wall clicked along its length takes a new point there, which can then be dragged; a door or autoTerrain wall stays fixed.
   const hitSegment = segmentId ? allWalls[segmentId] : undefined;
-  const halves = hitSegment && hitSegment.type !== 'door' && hitSegment.type !== 'secret-door' ? splitWall(hitSegment, { x: worldX, y: worldY }) : null;
+  const halves = hitSegment && !hitSegment.autoTerrain && hitSegment.type !== 'door' && hitSegment.type !== 'secret-door'
+    ? splitWall(hitSegment, { x: worldX, y: worldY })
+    : null;
   if (hitSegment && halves) entries.push({ type: 'item', label: t('wall.addPoint'), icon: 'circle-plus', onClick: () => walls.apply({ remove: [hitSegment.id], add: halves }) });
 
-  const jointRemoval = joint ? removeJoint(allWalls, joint) : null;
+  const jointRemoval = joint && !allWalls[vertexHit!.wallId]?.autoTerrain ? removeJoint(allWalls, joint) : null;
   if (jointRemoval) entries.push({ type: 'item', label: t('wall.removePoint'), icon: 'circle-minus', onClick: () => walls.apply(jointRemoval) });
 
   const direction = (label: string, value: 'left' | 'right' | undefined): ContextMenuEntry => ({
@@ -143,22 +146,68 @@ export function showWallMenu(context: LightingMenuContext, worldX: number, world
     icon: 'eye-off',
     children: [blocks(t('wall.blocksBoth'), undefined), blocks(t('wall.blocksSight'), 'sight'), blocks(t('wall.blocksLight'), 'light')],
   });
+  // Movement blocking & height interval (terrain cliff walls have blocksMovement: false)
+  const allBlockMovement = selected.every((id) => readWall(allWalls[id])?.blocksMovement !== false);
+  entries.push({
+    type: 'item',
+    label: 'Blocks movement',
+    icon: 'footprints',
+    checked: allBlockMovement,
+    keepOpen: true,
+    onClick: () => walls.updateSelected({ blocksMovement: allBlockMovement ? false : undefined }),
+  });
+
+  const firstWall = selected.length > 0 ? readWall(allWalls[selected[0]!]) : undefined;
+  entries.push({
+    type: 'custom',
+    render: () => React.createElement(
+      'div',
+      { style: { display: 'flex', alignItems: 'center', gap: 6, padding: '4px 10px', fontSize: 12 } },
+      React.createElement('span', { style: { opacity: 0.75 } }, 'Height (ft):'),
+      React.createElement('input', {
+        type: 'number',
+        'aria-label': 'Wall bottom elevation',
+        defaultValue: firstWall?.bottomElevation ?? 0,
+        style: { width: 46, height: 22, fontSize: 12, textAlign: 'center' },
+        onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+          const val = Number(e.target.value);
+          if (!Number.isNaN(val)) walls.updateSelected({ bottomElevation: val });
+        },
+      }),
+      React.createElement('span', { style: { opacity: 0.6 } }, '~'),
+      React.createElement('input', {
+        type: 'number',
+        'aria-label': 'Wall top elevation',
+        defaultValue: firstWall?.topElevation ?? '',
+        placeholder: '∞',
+        style: { width: 46, height: 22, fontSize: 12, textAlign: 'center' },
+        onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+          const raw = e.target.value.trim();
+          walls.updateSelected({ topElevation: raw === '' ? undefined : Number(raw) });
+        },
+      }),
+    ),
+  });
+
   // A hedge or a low wall: on while every selected wall is limited, and then takes it from all of them.
   if (LIMITED_WALLS) {
     const allLimited = selected.every((id) => readWall(allWalls[id])?.limited);
     entries.push({ type: 'item', label: t('wall.limited'), icon: 'grip-horizontal', checked: allLimited, onClick: () => walls.updateSelected({ limited: allLimited ? undefined : true }) });
   }
 
-  if (segmentId && selected.length > 1) {
+  const anyEditable = selected.some((id) => !allWalls[id]?.autoTerrain);
+  if (segmentId && selected.length > 1 && !allWalls[segmentId]?.autoTerrain) {
     entries.push({ type: 'item', label: t('wall.deleteOne'), icon: 'trash', onClick: () => walls.apply({ remove: [segmentId], add: [] }) });
   }
   entries.push({ type: 'item', label: t('wall.copy'), icon: 'copy', onClick: () => walls.copySelected() });
   if (readWallClipboard()) entries.push({ type: 'item', label: t('wall.paste'), icon: 'clipboard-paste', onClick: () => walls.pasteWalls({ x: worldX, y: worldY }) });
-  entries.push({
-    type: 'item',
-    label: selected.length > 1 ? t('wall.deleteMany', { count: selected.length }) : t('common.delete'),
-    icon: 'trash-2',
-    onClick: () => walls.deleteSelected(),
-  });
+  if (anyEditable) {
+    entries.push({
+      type: 'item',
+      label: selected.length > 1 ? t('wall.deleteMany', { count: selected.length }) : t('common.delete'),
+      icon: 'trash-2',
+      onClick: () => walls.deleteSelected(),
+    });
+  }
   openContextMenuGlobal(entries, { x: screenX, y: screenY });
 }

@@ -1,3 +1,8 @@
+import { eyeHeightFormulas } from '../api/extensionPoints';
+import type { GridGeometry } from '../grid/gridDistance';
+import { effectiveTerrainIndex } from '../terrain/effectiveTerrain';
+import { terrainElevationAtCell, terrainIndex, worldPointToCellCoord, type TerrainIndex } from '../terrain/terrainGrid';
+import { splitBlocking } from '../lighting/segments';
 import { GM_SIGHT_POLICY, PLAYER_SIGHT_POLICY, sceneHasVision, type SightPolicy } from './tokenSightPolicy';
 import { selectSight } from './selectSight';
 import type { MeasurementSettings } from '../grid/measurementFormat';
@@ -51,11 +56,16 @@ export interface SceneModel {
   zones: readonly EngineZone[];
   /** The ambient light as the rules read it: the scene's lighting itself, or with its zones when it has any. */
   ambient: AmbientLight;
+  /** Resolved terrain elevation index for the viewed level, used by 3D GPU height lighting/vision. */
+  terrain?: TerrainIndex;
+  /** Finite-height walls on the viewed level for 3D LOS and GPU height shaders. */
+  finiteWalls?: readonly WallSegment[];
 }
 
 /** What a scene's lighting is worked out from: the records sight and light read, the scene's lighting, the grid and the tokens the pointer holds. */
 export interface SceneState {
-  objects: Pick<ViewState['objects'], 'tokens' | 'walls' | 'lights' | 'lightZones' | 'measures'>;
+  objects: Pick<ViewState['objects'], 'tokens' | 'walls' | 'lights' | 'lightZones' | 'measures'>
+    & Partial<Pick<ViewState['objects'], 'terrain' | 'contours' | 'terrainStairs'>>;
   lighting: ViewState['lighting'];
   grid: ViewState['grid'];
   heldTokens: ViewState['heldTokens'];
@@ -73,6 +83,9 @@ interface Built {
   zones: ViewState['objects']['lightZones'];
   /** The level's kept measurements, and the lights they gave: other measurements with the same lights build nothing. */
   measures: ViewState['objects']['measures'];
+  terrain: ViewState['objects']['terrain'] | undefined;
+  contours: ViewState['objects']['contours'] | undefined;
+  terrainStairs: ViewState['objects']['terrainStairs'] | undefined;
   kept: readonly MeasureLight[];
   tokens: Record<string, TokenEntity>;
   grid: ViewState['grid'];
@@ -80,6 +93,7 @@ interface Built {
   rules: SightRules | undefined;
   /** A token on any level has vision (`sceneHasVision`): a level shown without one sees nothing, not all. */
   hasVision: boolean;
+  is3D: boolean;
   /** The world sight without a range reaches over. */
   reach: MapBounds;
   model: SceneModel;
@@ -103,6 +117,14 @@ export class SceneModelBuilder {
   private readonly gmPolicy: SightPolicy;
   private readonly playerPolicy: SightPolicy;
   private built: Built | null = null;
+  private cachedTerrain: {
+    grid: ViewState['grid'];
+    terrain: ViewState['objects']['terrain'] | undefined;
+    contours: ViewState['objects']['contours'] | undefined;
+    terrainStairs: ViewState['objects']['terrainStairs'] | undefined;
+    index: TerrainIndex;
+    groundAt: ((p: { x: number; y: number }) => number) | undefined;
+  } | null = null;
 
   /**
    * `reflectedLight: false` builds lights without their reflection (`REFLECTION`), as before it
@@ -113,7 +135,7 @@ export class SceneModelBuilder {
    * are always shown); without them, the GM's and the players' own. `prebuildMinWork` is the work
    * below which `prepare` leaves a scene to its build (`PREBUILD_MIN_WORK`).
    */
-  constructor(private readonly options: { reflectedLight?: boolean; clock?: () => number; policies?: { gm?: SightPolicy; player?: SightPolicy }; prebuildMinWork?: number } = {}) {
+  constructor(private readonly options: { reflectedLight?: boolean; clock?: () => number; policies?: { gm?: SightPolicy; player?: SightPolicy }; prebuildMinWork?: number; lighting3D?: () => boolean } = {}) {
     this.motion = options.clock ? new LightMotion() : null;
     this.gmPolicy = options.policies?.gm ?? GM_SIGHT_POLICY;
     this.playerPolicy = options.policies?.player ?? PLAYER_SIGHT_POLICY;
@@ -129,7 +151,7 @@ export class SceneModelBuilder {
    * `reach` (the map, unless the level's openings look over larger maps below it).
    */
   update(state: SceneState, bounds: MapBounds, measurement: () => MeasurementSettings, sightRules?: () => SightRules, reach: MapBounds = bounds): { model: SceneModel; rebuilt: boolean } {
-    const { lights, lightZones: zones, measures } = levelObjects(state);
+    const { lights, lightZones: zones, measures, terrain, contours, terrainStairs } = levelObjects(state);
     const walls = levelObjects(state).walls;
     const { grid, lighting } = state;
     const tokens = this.sightTokens.read(state);
@@ -137,6 +159,7 @@ export class SceneModelBuilder {
     // Read from every level: a token on another floor switching vision on or off changes this level's sight.
     // In a remote view (`options.policies` set), a player with no sight-permitted tokens must see nothing (`NO_SIGHT`), never `SEES_ALL`.
     const hasVision = Boolean(this.options.policies) || sceneHasVision(everyLevelObjects(state).tokens);
+    const is3D = this.options.lighting3D?.() ?? true;
     const last = this.built;
     const sameReach = last?.reach.width === reach.width && last.reach.height === reach.height;
     const rest = this.restsAt();
@@ -144,7 +167,7 @@ export class SceneModelBuilder {
     // Asked only of other measurements: most of what changes on one (its colour, who sees it, its look) is no light.
     const keptAnew = last && last.measures !== measures ? measureLights(keptLights(state, measurement()), tokens) : null;
     if (last && keptAnew && sameMeasureLights(keptAnew, last.kept)) last.measures = measures;
-    if (last && !rested && sameReach && last.walls === walls && last.lights === lights && last.zones === zones && last.measures === measures && last.tokens === tokens && last.grid === grid && last.rules === rules && last.hasVision === hasVision) {
+    if (last && !rested && sameReach && last.walls === walls && last.lights === lights && last.zones === zones && last.measures === measures && last.terrain === terrain && last.contours === contours && last.terrainStairs === terrainStairs && last.tokens === tokens && last.grid === grid && last.rules === rules && last.hasVision === hasVision && last.is3D === is3D) {
       const same = !sightOptionsChanged(last.lighting, lighting) && !awakeLightsChanged(lights, withZones(last.lighting, lightZoneList(zones)), withZones(lighting, lightZoneList(zones)));
       // The lighting is noted either way: the next update compares with it, not with an older one.
       last.lighting = lighting;
@@ -153,8 +176,8 @@ export class SceneModelBuilder {
     const settings = measurement();
     const kept = keptLights(state, settings);
     // Nothing writes a wall while the scene is built: each wall array is checked against its sweep grid once.
-    const model = withWallsHeld(() => this.build(state, tokens, bounds, reach, settings, rules, hasVision, kept));
-    this.built = { walls, lights, zones, measures, kept: measureLights(kept, tokens), tokens, grid, lighting, rules, hasVision, reach, model };
+    const model = withWallsHeld(() => this.build(state, tokens, bounds, reach, settings, rules, hasVision, kept, is3D));
+    this.built = { walls, lights, zones, measures, terrain, contours, terrainStairs, kept: measureLights(kept, tokens), tokens, grid, lighting, rules, hasVision, is3D, reach, model };
     return { model, rebuilt: true };
   }
 
@@ -191,40 +214,96 @@ export class SceneModelBuilder {
   }
 
   /** What the lights of `state` are traced from: the walls as drawn and their texel, the ambient light, the lights that shine and how they are sampled. */
-  private lighting(state: SceneState, tokens: Record<string, TokenEntity>, bounds: MapBounds, measurement: MeasurementSettings, kept: KeptLights): SceneLightingInputs {
+  private lighting(state: SceneState, tokens: Record<string, TokenEntity>, bounds: MapBounds, measurement: MeasurementSettings, kept: KeptLights, is3D = true): SceneLightingInputs {
     const scale = unitScaleOf(measurement, state.grid);
     const texel = worldTexel(bounds);
-    const zoneList = lightZoneList(levelObjects(state).lightZones);
+    const objects = levelObjects(state);
+    let terrain: TerrainIndex;
+    let groundAt: ((p: { x: number; y: number }) => number) | undefined;
+    if (!is3D) {
+      terrain = EMPTY_TERRAIN;
+      groundAt = undefined;
+    } else if (
+      this.cachedTerrain
+      && this.cachedTerrain.grid === state.grid
+      && this.cachedTerrain.terrain === objects.terrain
+      && this.cachedTerrain.contours === objects.contours
+      && this.cachedTerrain.terrainStairs === objects.terrainStairs
+    ) {
+      terrain = this.cachedTerrain.index;
+      groundAt = this.cachedTerrain.groundAt;
+    } else {
+      terrain = effectiveTerrainIndex(state.grid as GridGeometry | undefined, objects);
+      groundAt = terrain.cells.length > 0 && state.grid?.size
+        ? (p: { x: number; y: number }): number => {
+            const coord = worldPointToCellCoord(state.grid as GridGeometry, p);
+            return terrainElevationAtCell(terrain, coord.col, coord.row);
+          }
+        : undefined;
+      this.cachedTerrain = {
+        grid: state.grid,
+        terrain: objects.terrain,
+        contours: objects.contours,
+        terrainStairs: objects.terrainStairs,
+        index: terrain,
+        groundAt,
+      };
+    }
+    const zoneList = lightZoneList(objects.lightZones);
     const ambient = withZones(state.lighting, zoneList);
-    const shining = activeLights(levelObjects(state).lights, tokens, ambient, kept).map((light) => engineLight(light, scale));
+    const shining = activeLights(objects.lights, tokens, ambient, kept, measurement.unitDistance, groundAt).map((light) => engineLight(light, scale));
     // An area light's outline, and the edges of every light's shadows its reflection comes from,
     // are traced a quarter cell apart, clear of the capsules the picture puts around walls.
     const sampling = { spacing: scale.cellSize * AREA_SAMPLE_SPACING, clearance: wallRadius(texel) };
     const reflection = this.options.reflectedLight === false ? null : { ...sampling, reach: REFLECTION.cells * scale.cellSize };
-    return { scale, drawn: wallList(levelObjects(state).walls), texel, zoneList, ambient, shining, sampling, reflection };
+    return { scale, drawn: wallList(objects.walls), texel, zoneList, ambient, shining, sampling, reflection, terrain, groundAt };
   }
 
-  private build(state: SceneState, tokens: Record<string, TokenEntity>, bounds: MapBounds, reach: MapBounds, measurement: MeasurementSettings, rules: SightRules | undefined, hasVision: boolean, kept: KeptLights): SceneModel {
-    const { scale, drawn, texel, zoneList, ambient, shining, sampling, reflection } = this.lighting(state, tokens, bounds, measurement, kept);
+  private build(state: SceneState, tokens: Record<string, TokenEntity>, bounds: MapBounds, reach: MapBounds, measurement: MeasurementSettings, rules: SightRules | undefined, hasVision: boolean, kept: KeptLights, is3D = true): SceneModel {
+    const { scale, drawn, texel, zoneList, ambient, shining, sampling, reflection, terrain, groundAt } = this.lighting(state, tokens, bounds, measurement, kept, is3D);
     const walls = sealedWalls(drawn, texel);
+    const finiteWalls = is3D ? splitBlocking(walls).finite : [];
     const moving = this.motion?.note(shining, this.options.clock!()) ?? NO_MOVING_LIGHTS;
-    const everyReach = this.lightReaches.sync(shining, walls, sampling, reflection);
+    const everyReach = this.lightReaches.sync(shining, walls, sampling, reflection, groundAt);
     // A light whose flame stands in magical darkness it does not outshine gives nothing: the picture and the rule both leave it out.
     const out = shining.map((light) => !light.darkness && quenched(light, light.priority ?? 0, everyReach));
     // What the rule counts for each light, handed on rather than traced again (`withRule`).
     const lights = shining.flatMap((light, i) => (out[i] ? [] : [withRule(moving.has(light.key) ? { ...light, moving: true } : light, everyReach[i]!)]));
     const reaches = everyReach.filter((_, i) => !out[i]);
-    const sources = sourcesInDarkness(sightSources(tokens, scale, reach, rules, this.gmPolicy), ambient, reaches);
+    const formulaId = state.lighting.eyeHeightFormulaId;
+    const formula = formulaId ? eyeHeightFormulas.list().find((entry) => entry.id === formulaId)?.compute : undefined;
+    const sources = sourcesInDarkness(
+      sightSources(tokens, scale, reach, rules, this.gmPolicy, {
+        unitDistance: measurement.unitDistance,
+        scenePreset: state.lighting.eyeHeightPreset,
+        formula,
+        groundAt,
+      }),
+      ambient,
+      reaches,
+    );
     this.sightCache.useWalls(walls);
     this.sightCache.retain(new Set(sources.map(source => source.tokenId)));
-    const gmSight = sceneSight(state.lighting, sources, walls, this.sightCache, { sceneHasVision: hasVision });
+    const gmSight = sceneSight(state.lighting, sources, walls, this.sightCache, { sceneHasVision: hasVision, includeFiniteWalls: is3D });
     const sight = selectSight(gmSight, tokens, this.playerPolicy);
     // Half a cell: the width of a zone's soft edge past its outline.
     const zones = zoneList.map(({ polygon, ambient: level, ambientColor }) => ({ polygon, ambient: level, ...(ambientColor && { ambientColor }), soft: scale.cellSize / 2 }));
-    return { walls, lights, reaches, sight, gmSight, explored: exploredShapes(sight, ambient, reaches), zones: zones.length > 0 ? zones : NO_ZONES, ambient };
+    return {
+      walls,
+      lights,
+      reaches,
+      sight,
+      gmSight,
+      explored: exploredShapes(sight, ambient, reaches),
+      zones: zones.length > 0 ? zones : NO_ZONES,
+      ambient,
+      ...(is3D && terrain.cells.length > 0 && { terrain }),
+      ...(is3D && finiteWalls.length > 0 && { finiteWalls }),
+    };
   }
 }
 
+const EMPTY_TERRAIN = terrainIndex([]);
 const NO_ZONES: readonly EngineZone[] = [];
 
 /**
@@ -244,6 +323,8 @@ interface SceneLightingInputs {
   shining: EngineLight[];
   sampling: AreaSampling;
   reflection: ReflectionSampling | null;
+  terrain: TerrainIndex;
+  groundAt: ((p: { x: number; y: number }) => number) | undefined;
 }
 
 /** The kept areas of the level shown with what places their lights (`measureLights`). */

@@ -112,6 +112,14 @@ export interface MapLayers {
   hexLinks: HexLinkPointerHandlers;
   mapFeatures: MapFeaturePointerHandlers;
   fog: FogMenuPointerHandlers;
+  terrain: {
+    onPointerDown(world: { x: number; y: number }, event: FederatedPointerEvent): boolean;
+    onPointerMove(world: { x: number; y: number }): void;
+    onPointerUp(): void;
+    canFinish(): boolean;
+    finishByRightClick(): void;
+    doubleClick(): void;
+  };
 }
 
 export type LayerId = keyof MapLayers;

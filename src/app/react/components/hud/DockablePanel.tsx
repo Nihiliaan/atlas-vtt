@@ -421,6 +421,7 @@ export function DockablePanel({
         data-hud-orientation={effectiveCustom && effectiveEdge ? orientation : undefined}
         data-hud-ctrl={ctrlPressed && hasContent ? 'true' : undefined}
         data-hud-dragging={dragRect ? 'true' : undefined}
+        data-hud-sized={inlineStyle.width !== undefined || inlineStyle.height !== undefined ? 'true' : undefined}
         data-hud-collapsed={isCollapsed ? 'true' : undefined}
         className={`atlas-hud-dockable ${effectiveCustom ? 'atlas-hud-dockable--custom' : ''} ${isSidebar ? 'atlas-hud-dockable--sidebar' : ''} ${className}`.trim()}
         style={inlineStyle}

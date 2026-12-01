@@ -2,7 +2,7 @@ import type { Point } from '../types/visionTypes';
 import type { WallChannel, WallSegment } from '../types/wallTypes';
 import { covers, spanBetween } from './angularSpans';
 import { angleTo, distSqToSegment, rayHit } from './visionGeometry';
-import { blocksFrom, blocksInReach } from './wallReach';
+import { blocks2DFrom, blocksInReach } from './wallReach';
 import { seenEdgeOn, stopOnEdgeOn } from './edgeOn';
 import { forCellRows, type WallGrid } from './wallGrid';
 
@@ -51,7 +51,7 @@ export function rayQuery(grid: WallGrid, origin: Point, radius: number, channel?
   const allInRadius = far + 1e-9 * (far + Math.abs(minX) + Math.abs(minY) + Math.abs(maxX) + Math.abs(maxY)) < radius;
   const consider = (i: number): void => {
     const wall = walls[i]!;
-    if (scratch.inReach[i] === query.call || !(allInRadius ? blocksFrom(wall, origin, channel) : blocksInReach(wall, origin, radiusSq, channel))) return;
+    if (scratch.inReach[i] === query.call || !(allInRadius ? blocks2DFrom(wall, origin, channel) : blocksInReach(wall, origin, radiusSq, channel))) return;
     scratch.inReach[i] = query.call;
     scratch.reach[query.reachCount++] = i;
     if (wall.limited) query.limited = true;

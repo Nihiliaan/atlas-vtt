@@ -5,6 +5,8 @@ export const toolbarEdit: Translation = {
   'toolbarEdit.move.description': '选择和移动指示物，或用激光笔指向地图。',
   'toolbarEdit.fog.label': '战争迷雾',
   'toolbarEdit.fog.description': '对玩家隐藏地图的一部分，等他们探索时再揭开。',
+  'toolbarEdit.terrain.label': '地形',
+  'toolbarEdit.terrain.description': '绘制格子高度、困难地形、等高线片区与楼梯斜坡。',
   'toolbarEdit.draw.label': '绘图',
   'toolbarEdit.draw.description': '在地图上绘画、书写和盖章，也可以再擦掉。',
   'toolbarEdit.measure.label': '测量',

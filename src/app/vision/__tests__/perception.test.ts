@@ -459,4 +459,14 @@ describe('in a source of magical darkness', () => {
     const spots = seenSpots(sight, day, [darkness], tokens, 70, [wall], { conditions });
     expect(spots.map((spot) => [spot.x, spot.y])).toEqual([[NEAR.x, NEAR.y]]);
   });
+
+  it('keeps a party token spot when a 50ft light is blocked in 3D by a finite-height wall', () => {
+    const gapWall: WallSegment = { id: 'gap', kind: 'wall', type: 'solid', p1: { x: 450, y: 200 }, p2: { x: 450, y: 300 }, bottomElevation: 1 };
+    const tokens = { viewer: token('viewer', { x: 420, y: 250 }, { vision: { enabled: true } }) };
+    const sight = computeSight(sightSources(tokens, scale, bounds, rules), [gapWall]);
+    const highLight = lightReach({ x: 500, y: 250 }, 300, [gapWall], 150, { elevation: 50 });
+    const spots = seenSpots(sight, dark, [highLight], tokens, 70, [gapWall], { conditions });
+    expect(spots).toHaveLength(1);
+    expect([spots[0]!.x, spots[0]!.y]).toEqual([420, 250]);
+  });
 });

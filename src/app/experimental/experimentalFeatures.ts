@@ -23,6 +23,11 @@ export const EXPERIMENTAL_FEATURES = [
     label: t('rooms.experimental.label'),
     hint: t('rooms.experimental.hint'),
   },
+  {
+    id: 'lighting3D',
+    label: t('experimental.lighting3D'),
+    hint: t('experimental.lighting3DHint'),
+  },
 ] as const;
 
 export type ExperimentalFeatureId = (typeof EXPERIMENTAL_FEATURES)[number]['id'];

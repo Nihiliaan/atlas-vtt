@@ -47,6 +47,9 @@ export class RenderScheduler {
   /** The hook `setBeforeRender` holds: one at a time. */
   private primary: Hook | null = null;
   private readonly contextChangeListener = { contextChange: (): void => this.requestRender() };
+  private readonly visibilityListener = (): void => {
+    if (typeof document !== 'undefined' && !document.hidden) this.requestRender();
+  };
 
   constructor(private readonly app: Application) {
     // The Application registered `render` with itself as context; that exact pair removes it
@@ -55,6 +58,7 @@ export class RenderScheduler {
     app.ticker.add(this.renderIfChanged, undefined, UPDATE_PRIORITY.LOW);
     // A restored WebGL context starts out blank
     app.renderer.runners.contextChange.add(this.contextChangeListener);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.visibilityListener);
     schedulers.set(app, this);
   }
 
@@ -116,6 +120,7 @@ export class RenderScheduler {
   public destroy(): void {
     this.app.ticker?.remove(this.renderIfChanged);
     this.app.renderer?.runners.contextChange.remove(this.contextChangeListener);
+    if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.visibilityListener);
     this.hooks = [];
     this.primary = null;
     schedulers.delete(this.app);
@@ -135,6 +140,7 @@ export class RenderScheduler {
 
   private readonly renderIfChanged = (ticker: Ticker): void => {
     if (this.held) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
     const group = this.app.stage.renderGroup;
     if (!this.renderRequested && group && !hasPendingChanges(group)) return;
     // `lastTime` is still the previous frame's while the ticker runs its callbacks

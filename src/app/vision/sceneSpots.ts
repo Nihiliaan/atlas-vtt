@@ -1,5 +1,7 @@
 import type { MeasurementSettings } from '../grid/measurementFormat';
+import type { GridGeometry } from '../grid/gridDistance';
 import { withZones } from '../lighting/lightZones';
+import { terrainElevationAtCell, worldPointToCellCoord } from '../terrain/terrainGrid';
 import { unitScaleOf } from '../lighting/lightingUnits';
 import { heldForSight } from '../lighting/sightOnDrop';
 import { levelObjects } from '../levels/levelObjects';
@@ -43,7 +45,17 @@ export class SceneSpots {
     this.inputs = inputs;
     if (last && (Object.keys(inputs) as (keyof SpotInputs)[]).every((key) => last[key] === inputs[key])) return this.spots;
     const { cellSize } = unitScaleOf(measurement(), state.grid);
-    const spots = seenSpots(sight, withZones(state.lighting, model.ambient.zones ?? []), model.reaches, inputs.tokens, cellSize, model.walls, perceptionOptions(inputs.rules, inputs.held, this.policy));
+    const { terrain } = model;
+    const groundAt = terrain?.cells.length && state.grid?.size
+      ? (p: { x: number; y: number }): number => {
+          const coord = worldPointToCellCoord(state.grid as GridGeometry, p);
+          return terrainElevationAtCell(terrain, coord.col, coord.row);
+        }
+      : undefined;
+    const spots = seenSpots(sight, withZones(state.lighting, model.ambient.zones ?? []), model.reaches, inputs.tokens, cellSize, model.walls, {
+      ...perceptionOptions(inputs.rules, inputs.held, this.policy),
+      ...(groundAt && { groundAt }),
+    });
     // The footprints are cut by the walls: with other walls they are other footprints at the same places.
     if (last?.model.walls !== model.walls || !sameSpots(spots, this.spots)) this.spots = spots;
     return this.spots;

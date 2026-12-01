@@ -267,9 +267,14 @@ export class LightingController {
     return this.modes.handleDelete() || this.editor.handleDelete();
   }
 
-  /** Enter closes the light zone being drawn. */
+  /** Backspace while placing a wall polyline removes its last placed corner. */
+  handleBackspace(): boolean {
+    return this.editor.handleBackspace();
+  }
+
+  /** Enter closes the light zone or wall polyline being drawn. */
   handleEnter(): boolean {
-    return this.modes.handleEnter();
+    return this.modes.handleEnter() || this.editor.handleEnter();
   }
 
   private menuContext(): LightingMenuContext {
@@ -288,7 +293,7 @@ export class LightingController {
    */
   private gmLayers(): LayerVisibility[] {
     const { activeTool, lighting } = this.deps.store.getState();
-    const tool = activeTool === 'wall';
+    const tool = activeTool === 'wall' || activeTool === 'terrain';
     const outlines = this.tokens?.getSensedOutlineLayer();
     return [
       { layer: this.renderer.modeLayer, visible: false },

@@ -6,6 +6,8 @@ import type { DifficultCells } from '../../grid/movementCost';
 import type { AreaMap } from '../../measure/areaOnMap';
 import type { AuraToken } from '../../measure/auraArea';
 import type { AreaEffects } from '../../pixi/measure/effects/AreaEffects';
+import type { TerrainIndex } from '../../terrain/terrainGrid';
+import type { TerrainTypeDefinition } from '../../types/terrainTypes';
 
 /** One sender's measurements as they arrive. */
 export type RemoteMeasure = { readonly who: string } & MeasureState;
@@ -16,6 +18,10 @@ export interface MeasureRules {
   readonly measurement: MeasurementSettings;
   /** Where the scene's difficult terrain lies, which drags pay for by the measurement's rule; null or unset where it has none. */
   readonly difficult?: DifficultCells | null;
+  /** Indexed terrain cells on the active level for 3D elevation and terrain-type movement costs. */
+  readonly terrain?: TerrainIndex | undefined;
+  /** Active terrain type definitions for the collection. */
+  readonly terrainTypes?: readonly TerrainTypeDefinition[] | undefined;
   /**
    * What of the map shapes an area measured on it (`areaMapOf`): whether its cells are counted, and
    * the walls areas stop at. Unset, cells are counted and no wall stops an area: it is drawn whole.

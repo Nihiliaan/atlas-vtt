@@ -16,6 +16,7 @@ import { ForgottenFloors } from './ForgottenFloors';
 import { memoryFloorOf, PlayerMemoryEdits } from '../../online/gm/memory/PlayerMemoryEdits';
 import { keptMemoriesOf } from '../../online/gm/memory/vaultMemoryFiles';
 import { LightingRenderer } from './LightingRenderer';
+import { SettingsService } from '../../services/SettingsService';
 import { showLightingUnavailableNotice } from './lightingNotices';
 import { LightingViewHost } from './LightingViewHost';
 import { ScenePrebuildClient } from './prebuild/ScenePrebuildClient';
@@ -60,13 +61,15 @@ export interface SceneLightingDeps {
 export function createSceneLighting({ viewport, app, store, obsApp, measurement, bounds, albedo, grid, rules, onSightChange, exploredWatcher, quality, scene = store, below, roofFadeMs, paceStamps, sightPolicies }: SceneLightingDeps): LightingViewHost {
   const attempt = new StoredLightingAttempt(obsApp, () => store.getState().mapPath);
   const prebuild = ScenePrebuildClient.forApp(obsApp);
+  const settings = SettingsService.forApp(obsApp);
+  const lighting3D = settings ? { current: () => settings.isExperimentalOn('lighting3D'), onChange: (listener: () => void): (() => void) => settings.onChange(listener) } : undefined;
   const sight = onSightChange ? { onSightChange } : {};
   const view = { ...sight, ...(rules && { rules }) };
   // Each player's own memory, kept by Atlas Online in the campaigns, follows the GM's edits by hand and their undo.
   const floors = (): ForgottenFloors => new ForgottenFloors(store, new PlayerMemoryEdits(keptMemoriesOf(obsApp), () => memoryFloorOf(store.getState())));
   return new LightingViewHost({
     store,
-    createEngineView: (onUnavailable) => new LightingRenderer({ viewport, app, store: scene, measurement, bounds, albedo, attempt, onUnavailable, prebuild: (request) => prebuild.compute(request), ...view, ...(grid && { grid }), ...(exploredWatcher && { exploredWatcher }), ...(quality && { quality }), ...(below && { below }), ...(roofFadeMs !== undefined && { roofFadeMs }), ...(paceStamps && { paceStamps }), ...(sightPolicies && { sightPolicies }), floors: floors() }),
+    createEngineView: (onUnavailable) => new LightingRenderer({ viewport, app, store: scene, measurement, bounds, albedo, attempt, onUnavailable, prebuild: (request) => prebuild.compute(request), ...view, ...(grid && { grid }), ...(exploredWatcher && { exploredWatcher }), ...(quality && { quality }), ...(lighting3D && { lighting3D }), ...(below && { below }), ...(roofFadeMs !== undefined && { roofFadeMs }), ...(paceStamps && { paceStamps }), ...(sightPolicies && { sightPolicies }), floors: floors() }),
     createFallback: () => new CanvasLightingFallback({ viewport, store: scene, measurement, bounds, requestRender: () => requestRender(app), ...(sightPolicies && { sightPolicies }), ...view }),
     forgetAttempt: () => attempt.forget(),
     notify: showLightingUnavailableNotice,

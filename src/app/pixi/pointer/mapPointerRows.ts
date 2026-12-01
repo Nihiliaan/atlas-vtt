@@ -237,6 +237,20 @@ export const MAP_POINTER_ROWS: readonly PointerRow[] = [
       : null),
   },
   {
+    layer: 'terrain',
+    press: ({ terrain }, at, c) => claimed(c.tool === 'terrain' && c.gmView() && primary(at) && terrain?.onPointerDown({ x: at.x, y: at.y }, at.event)),
+    menu: ({ terrain }, _at, c) => (c.tool === 'terrain' && c.gmView() && terrain?.canFinish()
+      ? onRelease(true, () => terrain.finishByRightClick())
+      : null),
+    hover: ({ terrain }, at, c) => {
+      if (c.tool === 'terrain' && c.gmView()) {
+        terrain?.onPointerMove({ x: at.x, y: at.y });
+        return covering('crosshair');
+      }
+      return null;
+    },
+  },
+  {
     // The move tool lets go of the selection on the empty map. Shift keeps it, and a finger there may be about to
     // pan: its tap clears it, as the empty marquee it ends
     layer: 'emptyMap',

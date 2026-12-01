@@ -73,6 +73,7 @@ export function useToolbarHotkeys(viewId: string | undefined, isPlayerView: bool
   useMapHotkeys({
     move: () => selectTool(cycleTool(MOVE_TOOLS, activeTool())),
     fog: dmOnly(() => selectTool(cycleTool(FOG_TOOLS, activeTool()))),
+    terrain: dmOnly(() => selectTool("terrain")),
     // The Draw tool in its Text mode; in the session view, where its bars take no choice, the tool keeps its mode.
     text: dmOnly(() => {
       const state = store.getState()

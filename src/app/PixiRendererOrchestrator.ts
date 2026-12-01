@@ -101,6 +101,8 @@ import { mayEditAnnotation } from './annotations/mirrorAnnotations';
 import { levelObjects } from './levels/levelObjects';
 import { watchMapVideoPlayback } from './pixi/mosaicCanvas/video/watchMapVideoPlayback';
 import type { LiquidLayer } from './pixi/liquids/LiquidLayer';
+import { TerrainLayer } from './pixi/terrain/TerrainLayer';
+import { TerrainToolController } from './pixi/terrain/TerrainToolController';
 import type { MapVideoMode } from './pixi/mosaicCanvas/video/mapVideoPlayback';
 import { createViewLiquids, viewPlayback, type PlayersView, type ViewPlayback } from './pixi/liquids/viewLiquids';
 import { playerWindowStore } from './stores/playerWindowStore';
@@ -142,6 +144,8 @@ export class PixiRendererOrchestrator { // Renamed class
   private mapFeatures?: MapFeatureInteraction;
   /** Water, lava and acid moving over the map image, right above it. */
   private liquids?: LiquidLayer;
+  private terrainLayer?: TerrainLayer;
+  private terrainController?: TerrainToolController;
   /** How the map's animated parts play now (`watchMapVideo`): a measure renderer made later starts with it. */
   private mapVideoMode: MapVideoMode = 'pause';
   private selectionManager?: SelectionManager; // Add SelectionManager instance
@@ -515,6 +519,23 @@ export class PixiRendererOrchestrator { // Renamed class
     this.fogRenderer.keysBelongToMap = (event) => canRunMapHotkeys(event, this.viewId);
     this.fogRenderer.isUndoKey = (event) => matchesHotkey(event, (SettingsService.forApp(this.obsApp)?.getHotkeys() ?? DEFAULT_MAP_HOTKEYS).undo, true);
     this.followFogEdge();
+    this.terrainLayer = new TerrainLayer(this.store);
+    viewport.addChild(this.terrainLayer.container);
+    this.terrainController = new TerrainToolController(this.store, this.terrainLayer, viewport);
+    pointer.attach('terrain', this.terrainController);
+    const onTerrainUp = (): void => this.terrainController?.onPointerUp();
+    const onTerrainKey = (event: KeyboardEvent): void => {
+      if (canRunMapHotkeys(event, this.viewId)) this.terrainController?.onKeyDown(event);
+    };
+    viewport.on('pointerup', onTerrainUp);
+    viewport.on('pointerupoutside', onTerrainUp);
+    activeWindow.addEventListener('keydown', onTerrainKey, true);
+    this.eventBusUnsubscribers.push(() => {
+      viewport.off('pointerup', onTerrainUp);
+      viewport.off('pointerupoutside', onTerrainUp);
+      activeWindow.removeEventListener('keydown', onTerrainKey, true);
+      this.terrainController?.destroy();
+    });
     this.pinRenderer.setPlayerSight((points) => this.playersSeeMapAt(points));
     this.pinRenderer.setMapSize(() => this.getMapRect());
     this.tokenRenderer?.setMapSize(() => this.getMapRect());
@@ -1380,6 +1401,16 @@ export class PixiRendererOrchestrator { // Renamed class
     const moveKeys = (): MovementKeys => SettingsService.forApp(this.obsApp)?.getMoveKeys() ?? DEFAULT_MOVE_KEYS;
     const unbindMovementKeys = this.bindMovementKeys(held, moveKeys);
 
+    const selectKey = (e: KeyboardEvent): boolean => (Platform.isMacOS ? e.key === 'Meta' : e.key === 'Control');
+    let selectRestore: { tool: 'draw' | 'wall'; mode: string } | null = null;
+    const restoreSelect = (): void => {
+      if (!selectRestore) return;
+      const { tool, mode } = selectRestore;
+      selectRestore = null;
+      if (tool === 'draw') this.store.getState().setDrawTool({ mode: mode as DrawMode });
+      else this.store.getState().setLightingTool({ mode: mode as WallToolSubMode });
+    };
+
     const handleKeyDown = (e: KeyboardEvent): void => {
       if (!canRunMapHotkeys(e, this.viewId)) return;
       const settings = SettingsService.forApp(this.obsApp);
@@ -1409,14 +1440,21 @@ export class PixiRendererOrchestrator { // Renamed class
         }
       }
       
-      // Enter closes the light zone being drawn
+      // Enter closes the light zone or wall polyline being drawn
       if (e.key === 'Enter' && (this.levelLinks?.handleEnter() || this.lighting?.handleEnter())) {
         e.preventDefault();
         return;
       }
 
-      // Delete selected tokens/annotations on Delete or Backspace key
-      if (matchesMapHotkey(e, 'delete', settings) || matchesMapHotkey(e, 'deleteAlt', settings)) {
+      // Backspace while placing a wall polyline removes its last placed corner
+      if (e.key === 'Backspace' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && this.lighting?.handleBackspace()) {
+        e.preventDefault();
+        return;
+      }
+
+      // Delete selected tokens/annotations/walls on Delete or Backspace (including while holding Ctrl for temporary select)
+      const isTemporarySelectDelete = selectRestore !== null && (e.key === 'Delete' || e.key === 'Backspace') && !e.altKey && !e.shiftKey;
+      if (isTemporarySelectDelete || matchesMapHotkey(e, 'delete', settings) || matchesMapHotkey(e, 'deleteAlt', settings)) {
         // The kept measurement under the pointer, and a line's point under it, go before anything selected does
         if (this.measureRenderer?.handles.handleDelete() || this.annotations?.selecting.handleDelete() || this.levelLinks?.handleDelete() || this.lighting?.handleDelete()) {
           e.preventDefault();
@@ -1450,15 +1488,6 @@ export class PixiRendererOrchestrator { // Renamed class
     // release the modes in hand come back. Ctrl on Windows and Linux; Cmd on macOS, where Ctrl
     // +click already means a secondary click. Text fields and dialogs hold their own keys
     // (`canRunMapHotkeys`), and the restore falls with the key, the window or the view.
-    const selectKey = (e: KeyboardEvent): boolean => (Platform.isMacOS ? e.key === 'Meta' : e.key === 'Control');
-    let selectRestore: { tool: 'draw' | 'wall'; mode: string } | null = null;
-    const restoreSelect = (): void => {
-      if (!selectRestore) return;
-      const { tool, mode } = selectRestore;
-      selectRestore = null;
-      if (tool === 'draw') this.store.getState().setDrawTool({ mode: mode as DrawMode });
-      else this.store.getState().setLightingTool({ mode: mode as WallToolSubMode });
-    };
     const handleSelectKeyDown = (e: KeyboardEvent): void => {
       if (!selectKey(e) || e.repeat || !canRunMapHotkeys(e, this.viewId)) return;
       const { activeTool, drawTool, lightingTool } = this.store.getState();
@@ -1715,6 +1744,7 @@ export class PixiRendererOrchestrator { // Renamed class
     this.floorGhost = null;
     this.mapFeatures?.destroy();
     this.liquids?.destroy();
+    this.terrainLayer?.destroy();
     this.fogRenderer?.destroy(); // Destroy FogRenderer
     this.stopMeasuresFollowingRules?.();
     this.stopMeasuresFollowingHeights?.();

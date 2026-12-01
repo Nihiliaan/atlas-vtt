@@ -1,3 +1,5 @@
+import type { EyeHeightFormulaEntry } from '../vision/eyeElevation';
+
 export interface ApiVersion {
   readonly major: number;
   readonly minor: number;
@@ -28,5 +30,9 @@ export interface AtlasApi {
   readonly tokens: {
     /** Draws `overlay` over every token on the map, in the player window too. */
     readonly addOverlay: (overlay: TokenOverlay) => Remove;
+  };
+  readonly vision: {
+    /** Registers a custom eye-height calculation formula selectable in scene lighting settings. */
+    readonly registerEyeHeightFormula: (formula: EyeHeightFormulaEntry) => Remove;
   };
 }

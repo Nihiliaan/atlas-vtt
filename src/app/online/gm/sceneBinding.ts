@@ -5,6 +5,7 @@ import { resolveMeasurementSettings } from '../../grid/measurementFormat';
 import { levelObjects } from '../../levels/levelObjects';
 import { difficultCells } from '../../mapFeatures/featureIndex';
 import { mapFeatureList } from '../../mapFeatures/mapFeatures';
+import { effectiveTerrainIndex } from '../../terrain/effectiveTerrain';
 import { accentColour, lightingSourceOf, measurementOf, tabAreaMap } from './atlasLighting.ts';
 import { call, type PlayerTokenSource, type SceneStore } from './atlasView.ts';
 import { bookSceneOf, type BookScene } from './book/bookScene.ts';
@@ -102,9 +103,11 @@ export function bindScene(ports: SceneBindingPorts, tab: AtlasTab, presented: Pr
     const grid = call(liveRenderer(), 'getGridOptions') as GridGeometry | null | undefined;
     if (grid === null || grid === undefined) return null;
     const state = tab.store.getState();
-    const difficult = difficultCells(mapFeatureList(levelObjects(state).mapFeatures));
+    const objects = levelObjects(state);
+    const difficult = difficultCells(mapFeatureList(objects.mapFeatures));
+    const terrain = effectiveTerrainIndex(grid, objects);
     // The areas players measure stop at the walls the GM's own do.
-    return { grid, measurement: measurement() ?? resolveMeasurementSettings(undefined, state.grid), difficult, areas: tabAreaMap(liveRenderer()) } satisfies MeasureRules;
+    return { grid, measurement: measurement() ?? resolveMeasurementSettings(undefined, state.grid), difficult, terrain, areas: tabAreaMap(liveRenderer()) } satisfies MeasureRules;
   }, (tokenId): string | undefined => share.draggerOf(tokenId));
   const gm = gmTabOf(tab, marks);
   // Players' marks leave the GM's canvas as the hold begins: it is about to show another scene.

@@ -1,4 +1,5 @@
 import type { WallChannel, WallSegment } from '../types/wallTypes';
+import { isFiniteHeightWall } from '../vision/wallHeight';
 
 /** A wall's centre line: x1, y1, x2, y2 in world pixels. */
 export type Seg = readonly [number, number, number, number];
@@ -58,6 +59,8 @@ export interface BlockingWalls {
   oneWay: WallSegment[];
   /** Limited walls (`WallSegment.limited`), one-way ones too: no trace through a field can count them. */
   limited: WallSegment[];
+  /** Finite-height walls (`bottomElevation`/`topElevation`/`height`, including `autoTerrain` cliff walls): evaluated in 3D, excluded from 2D SDF. */
+  finite: WallSegment[];
 }
 
 const split = new WeakMap<readonly WallSegment[], Map<WallChannel | undefined, BlockingWalls>>();
@@ -81,13 +84,18 @@ function splitAnew(walls: readonly WallSegment[], channel?: WallChannel): Blocki
   const twoWay: Seg[] = [];
   const oneWay: WallSegment[] = [];
   const limited: WallSegment[] = [];
+  const finite: WallSegment[] = [];
   for (const wall of walls) {
     if (blocksNothing(wall) || (channel && !concerns(wall, channel))) continue;
+    if (isFiniteHeightWall(wall)) {
+      finite.push(wall);
+      continue;
+    }
     if (wall.limited) limited.push(wall);
     else if (wall.direction) oneWay.push(wall);
     else twoWay.push(segOf(wall));
   }
-  return { twoWay, oneWay, limited };
+  return { twoWay, oneWay, limited, finite };
 }
 
 /** The walls that stop everything, as segments: one-way walls as blocking both ways, limited walls left out. */

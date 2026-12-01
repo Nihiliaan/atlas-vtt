@@ -9,6 +9,7 @@
 import { DEFAULT_DRAW_TOOL, type DrawToolChoices } from '../annotations/annotationTypes';
 import { sameRememberedDrawTool } from '../annotations/drawToolMemory';
 import { DEFAULT_FOG_TOOL, settledFogTool, type FogToolChoices } from '../fog/fogToolChoices';
+import { DEFAULT_TERRAIN_TOOL, settledTerrainTool, type TerrainToolChoices } from '../terrain/terrainToolChoices';
 import { DEFAULT_EXPLORED_BRUSH, type ExploredBrushOptions } from '../lighting/exploredEdits';
 import { DEFAULT_LIGHTING_TOOL, type LightingToolOptions } from '../lighting/lightingTool';
 import { DEFAULT_MEASURE_TOOL, type MeasureToolOptions } from '../measure/measureTypes';
@@ -50,6 +51,8 @@ export interface UISlice extends ViewUIState {
   setDrawTool: (changes: Partial<DrawToolChoices>) => void;
   /** Changes the fog tool's choices; a brush size is kept within its limits (`settledFogTool`). */
   setFogTool: (changes: Partial<FogToolChoices>) => void;
+  /** Changes the terrain tool's mode and brush choices (`settledTerrainTool`). */
+  setTerrainTool: (changes: Partial<TerrainToolChoices>) => void;
   setLightingTool: (changes: Partial<LightingToolOptions>) => void;
   /** Sets one of the tools' switches that stand for a held key. */
   setToolSwitch: (id: ToolSwitchId, on: boolean) => void;
@@ -96,6 +99,7 @@ export function createInitialUIState(drawTool: DrawToolChoices = DEFAULT_DRAW_TO
   | 'measureTool'
   | 'drawTool'
   | 'fogTool'
+  | 'terrainTool'
   | 'lightingTool'
   | 'toolSwitches'
   | 'heldTokens'
@@ -131,6 +135,7 @@ export function createInitialUIState(drawTool: DrawToolChoices = DEFAULT_DRAW_TO
     measureTool: DEFAULT_MEASURE_TOOL,
     drawTool,
     fogTool: DEFAULT_FOG_TOOL,
+    terrainTool: DEFAULT_TERRAIN_TOOL,
     lightingTool: DEFAULT_LIGHTING_TOOL,
     toolSwitches: DEFAULT_TOOL_SWITCHES,
     heldTokens: {},
@@ -178,6 +183,7 @@ export function createUIActions(
   | 'setMeasureTool'
   | 'setDrawTool'
   | 'setFogTool'
+  | 'setTerrainTool'
   | 'setLightingTool'
   | 'setToolSwitch'
   | 'setHeldTokens'
@@ -261,6 +267,9 @@ export function createUIActions(
     },
     setFogTool: (changes) => set((draft) => {
       draft.fogTool = settledFogTool({ ...draft.fogTool, ...changes });
+    }),
+    setTerrainTool: (changes) => set((draft) => {
+      draft.terrainTool = settledTerrainTool({ ...draft.terrainTool, ...changes });
     }),
     setLightingTool: (changes) => set((draft) => { draft.lightingTool = { ...draft.lightingTool, ...changes }; }),
     setToolSwitch: (id, on) => set((draft) => { draft.toolSwitches = { ...draft.toolSwitches, [id]: on }; }),

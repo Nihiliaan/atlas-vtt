@@ -99,7 +99,16 @@ function LightPopover({ lightId }: { lightId: string }): React.ReactElement | nu
         unitDistance={unitDistance}
         maxRange={maxRange}
         surface={!!light.area}
-        more={<ShinesRow light={light} onChange={(activeBelowAmbient) => store.getState().patchObject('lights', light.id, { activeBelowAmbient })} />}
+        more={
+          <>
+            <ShinesRow light={light} onChange={(activeBelowAmbient) => store.getState().patchObject('lights', light.id, { activeBelowAmbient })} />
+            <ElevationRow
+              light={light}
+              unit={unitLabelFor(unitType, unitName)}
+              onChange={(patch) => store.getState().patchObject('lights', light.id, patch)}
+            />
+          </>
+        }
         onBeamCommit={makeWay}
         direction={{ degrees: light.rotation ?? 0, onChange: (rotation) => store.getState().patchObject('lights', light.id, { rotation }) }}
         onSliderPointerDown={onSliderPointerDown}
@@ -117,6 +126,51 @@ function LightPopover({ lightId }: { lightId: string }): React.ReactElement | nu
         </Button>
       </div>
     </motion.section>
+  );
+}
+
+/** Elevation and ground-snap controls for a placed light source. */
+function ElevationRow({
+  light,
+  unit,
+  onChange,
+}: {
+  light: LightSource;
+  unit: string;
+  onChange: (patch: { elevation?: number | undefined; onGround?: boolean | undefined }) => void;
+}): React.ReactElement {
+  const id = useId();
+  const onGround = !!light.onGround;
+  return (
+    <div className="atlas-light-popover__flicker">
+      <label htmlFor={id}>Elevation ({unit})</label>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <input
+          id={id}
+          type="number"
+          step={1}
+          defaultValue={light.elevation ?? 0}
+          key={`${light.id}:${light.elevation ?? 0}`}
+          style={{ width: '60px' }}
+          onBlur={(e) => {
+            const val = Number(e.target.value);
+            if (!Number.isNaN(val)) onChange({ elevation: val === 0 ? undefined : val, onGround: false });
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          }}
+        />
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-pressed={onGround}
+          className={onGround ? 'is-active' : undefined}
+          onClick={() => onChange({ onGround: !onGround, ...(!onGround && { elevation: undefined }) })}
+        >
+          Ground
+        </Button>
+      </div>
+    </div>
   );
 }
 

@@ -3,6 +3,7 @@ import { App, TFile } from 'obsidian';
 import { EventEmitter } from '../utils/typedEmitter';
 import { AssetService, type TokenAsset } from './AssetService';
 import { difficultyLabel } from '../creatures/statblockRating';
+import { movementProfileFromStatblock } from '../terrain/statblockMovement';
 import { mapResources } from '../resources/collectionResources';
 import { rulesLookup } from './mapRules';
 import { tokenFromFile, tokenToFile } from '../resources/resourceFileFormat';
@@ -31,7 +32,7 @@ export interface TokenStatblockLink {
  * writes them onto the token whatever its `kind`, so all are optional here.
  */
 type StoredStatblockFields = Pick<BaseToken, 'imagePath'>
-  & Partial<Pick<Character, 'name' | 'difficulty' | 'statblockPath' | 'statblockName' | 'resources' | 'overriddenMax'>>;
+  & Partial<Pick<Character, 'name' | 'difficulty' | 'statblockPath' | 'statblockName' | 'resources' | 'overriddenMax' | 'movementProfile'>>;
 
 function nonEmpty<T extends object>(record: T): T | undefined {
   return Object.keys(record).length > 0 ? record : undefined;
@@ -374,6 +375,7 @@ export class TokenStatblockLinkService extends EventEmitter {
             // As on an open map: what the statblock supplies starts anew, the rest stays
             setOrDelete(token, 'resources', nonEmpty({ ...token.resources, ...startingResources(statblockData.record, definitions, statblockData.meanings) }));
             setOrDelete(token, 'difficulty', statblockData.difficulty);
+            setOrDelete(token, 'movementProfile', movementProfileFromStatblock(statblockData.record));
             delete token.overriddenMax;
           }
         } else {
@@ -384,6 +386,7 @@ export class TokenStatblockLinkService extends EventEmitter {
           delete token.resources;
           delete token.overriddenMax;
           delete token.difficulty;
+          delete token.movementProfile;
         }
         (tokens as Record<string, object>)[id] = tokenToFile(token);
         modified = true;

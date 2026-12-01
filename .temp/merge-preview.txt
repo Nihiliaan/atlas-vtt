@@ -1,0 +1,121 @@
+36164a2ecaf581ee9fb812a83d885f4f5e0ab702
+main.ts
+src/app/PixiRendererOrchestrator.ts
+src/app/i18n/locales/ru/graphics.ts
+src/app/i18n/locales/zh/graphics.ts
+src/app/i18n/locales/zh/sceneLight.ts
+src/app/i18n/locales/zh/wall.ts
+src/app/keyboard/HotkeyHelp.tsx
+src/app/lighting/lightingTool.ts
+src/app/packages/components/MainToolbar.tsx
+src/app/pixi/SelectionManager.ts
+src/app/pixi/TokenRenderer.ts
+src/app/pixi/lighting/LightZoneEditor.ts
+src/app/pixi/lighting/RoomEditor.ts
+src/app/pixi/lighting/WallEditor.ts
+src/app/pixi/lighting/createSceneLighting.ts
+src/app/pixi/lighting/lightingPointer.ts
+src/app/pixi/measure/LiveMeasuring.ts
+src/app/pixi/measure/MeasureLayer.ts
+src/app/pixi/token-renderer/InteractionController.ts
+src/app/pixi/vision/WallInteraction.ts
+src/app/react/UIRoot.tsx
+src/app/react/components/CommandPalette.tsx
+src/app/react/components/ViewActionsMenu.tsx
+src/app/react/components/dashboard/HomePage.tsx
+src/app/services/PlayerWindowPresenter.ts
+tests/unit/lightingToolBar.test.tsx
+tests/unit/measure/measureToolStandalone.test.ts
+
+Auto-merging main.ts
+CONFLICT (content): Merge conflict in main.ts
+Auto-merging scripts/boundaries.mjs
+Auto-merging src/app/PixiRendererOrchestrator.ts
+CONFLICT (content): Merge conflict in src/app/PixiRendererOrchestrator.ts
+Auto-merging src/app/atlas-view.ts
+Auto-merging src/app/grid/GridSystem.ts
+Auto-merging src/app/i18n/locales/en/hotkey.ts
+Auto-merging src/app/i18n/locales/en/settings.ts
+Auto-merging src/app/i18n/locales/en/toolbar.ts
+Auto-merging src/app/i18n/locales/ru/graphics.ts
+CONFLICT (add/add): Merge conflict in src/app/i18n/locales/ru/graphics.ts
+Auto-merging src/app/i18n/locales/ru/hotkey.ts
+Auto-merging src/app/i18n/locales/ru/index.ts
+Auto-merging src/app/i18n/locales/ru/settings.ts
+Auto-merging src/app/i18n/locales/ru/toolbar.ts
+Auto-merging src/app/i18n/locales/zh/graphics.ts
+CONFLICT (add/add): Merge conflict in src/app/i18n/locales/zh/graphics.ts
+Auto-merging src/app/i18n/locales/zh/hotkey.ts
+Auto-merging src/app/i18n/locales/zh/index.ts
+Auto-merging src/app/i18n/locales/zh/sceneLight.ts
+CONFLICT (content): Merge conflict in src/app/i18n/locales/zh/sceneLight.ts
+Auto-merging src/app/i18n/locales/zh/settings.ts
+Auto-merging src/app/i18n/locales/zh/toolbar.ts
+Auto-merging src/app/i18n/locales/zh/wall.ts
+CONFLICT (content): Merge conflict in src/app/i18n/locales/zh/wall.ts
+Auto-merging src/app/keyboard/HotkeyHelp.tsx
+CONFLICT (content): Merge conflict in src/app/keyboard/HotkeyHelp.tsx
+Auto-merging src/app/keyboard/mapHotkeys.ts
+Auto-merging src/app/lighting/lightingTool.ts
+CONFLICT (content): Merge conflict in src/app/lighting/lightingTool.ts
+Auto-merging src/app/packages/components/MainToolbar.tsx
+CONFLICT (content): Merge conflict in src/app/packages/components/MainToolbar.tsx
+Auto-merging src/app/packages/components/toolbar/LightingToolBar.tsx
+Auto-merging src/app/packages/components/toolbar/MeasureToolGroup.tsx
+Auto-merging src/app/pixi/SelectionManager.ts
+CONFLICT (content): Merge conflict in src/app/pixi/SelectionManager.ts
+Auto-merging src/app/pixi/TokenRenderer.ts
+CONFLICT (content): Merge conflict in src/app/pixi/TokenRenderer.ts
+Auto-merging src/app/pixi/annotations/AnnotationsRenderer.ts
+Auto-merging src/app/pixi/annotations/DrawInput.ts
+Auto-merging src/app/pixi/lighting/LightZoneEditor.ts
+CONFLICT (content): Merge conflict in src/app/pixi/lighting/LightZoneEditor.ts
+Auto-merging src/app/pixi/lighting/LightingRenderer.ts
+Auto-merging src/app/pixi/lighting/RoomEditor.ts
+CONFLICT (content): Merge conflict in src/app/pixi/lighting/RoomEditor.ts
+Auto-merging src/app/pixi/lighting/WallEditor.ts
+CONFLICT (content): Merge conflict in src/app/pixi/lighting/WallEditor.ts
+Auto-merging src/app/pixi/lighting/createSceneLighting.ts
+CONFLICT (content): Merge conflict in src/app/pixi/lighting/createSceneLighting.ts
+Auto-merging src/app/pixi/lighting/lightingMenus.ts
+Auto-merging src/app/pixi/lighting/lightingPointer.ts
+CONFLICT (content): Merge conflict in src/app/pixi/lighting/lightingPointer.ts
+Auto-merging src/app/pixi/measure/LiveMeasuring.ts
+CONFLICT (content): Merge conflict in src/app/pixi/measure/LiveMeasuring.ts
+Auto-merging src/app/pixi/measure/MeasureInput.ts
+Auto-merging src/app/pixi/measure/MeasureLayer.ts
+CONFLICT (content): Merge conflict in src/app/pixi/measure/MeasureLayer.ts
+Auto-merging src/app/pixi/measure/MeasureRenderer.ts
+Auto-merging src/app/pixi/token-renderer/DragRuler.ts
+Auto-merging src/app/pixi/token-renderer/InteractionController.ts
+CONFLICT (content): Merge conflict in src/app/pixi/token-renderer/InteractionController.ts
+Auto-merging src/app/pixi/vision/WallInteraction.ts
+CONFLICT (content): Merge conflict in src/app/pixi/vision/WallInteraction.ts
+Auto-merging src/app/pixi/vision/WallRenderer.ts
+Auto-merging src/app/react/UIRoot.tsx
+CONFLICT (content): Merge conflict in src/app/react/UIRoot.tsx
+Auto-merging src/app/react/components/CommandPalette.tsx
+CONFLICT (content): Merge conflict in src/app/react/components/CommandPalette.tsx
+Auto-merging src/app/react/components/ViewActionsMenu.tsx
+CONFLICT (content): Merge conflict in src/app/react/components/ViewActionsMenu.tsx
+Auto-merging src/app/react/components/dashboard/HomePage.tsx
+CONFLICT (content): Merge conflict in src/app/react/components/dashboard/HomePage.tsx
+Auto-merging src/app/services/PlayerWindowPresenter.ts
+CONFLICT (content): Merge conflict in src/app/services/PlayerWindowPresenter.ts
+Auto-merging src/app/services/SettingsService.ts
+Auto-merging src/app/services/atlasSettings.ts
+Auto-merging src/app/storeFactory.ts
+Auto-merging src/app/types/viewState.ts
+Auto-merging styles/main.scss
+Auto-merging tests/unit/commandPalette.actions.test.tsx
+Auto-merging tests/unit/commandPalette.panelToggles.test.tsx
+Auto-merging tests/unit/lightZoneEditorHarness.ts
+Auto-merging tests/unit/lightingController.sessionView.test.ts
+Auto-merging tests/unit/lightingPointerRooms.test.ts
+Auto-merging tests/unit/lightingToolBar.test.tsx
+CONFLICT (content): Merge conflict in tests/unit/lightingToolBar.test.tsx
+Auto-merging tests/unit/mainToolbar.draw-tool.test.tsx
+Auto-merging tests/unit/measure/measureToolStandalone.test.ts
+CONFLICT (content): Merge conflict in tests/unit/measure/measureToolStandalone.test.ts
+Auto-merging tests/unit/wallEditor.test.ts
+Auto-merging tsconfig.shared.json

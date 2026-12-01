@@ -22,6 +22,10 @@ $bar-end-radius: atlas-panel-inset-radius-value($bar-inset, calc(#{$bar-control}
   gap: $spacing-s;
 }
 
+.atlas-tool-bars--upper {
+  margin-bottom: calc(#{$bar-control} + #{$bar-inset} * 2 + #{$spacing-s});
+}
+
 .atlas-tool-bar {
   display: flex;
   align-items: center;

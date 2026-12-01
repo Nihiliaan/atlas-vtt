@@ -1,7 +1,8 @@
 import type { Plugin } from 'obsidian';
 import type { AtlasApi, Remove, SettingMount, TokenOverlay } from './apiTypes';
 import { API_VERSION } from './apiVersion';
-import { appearanceSettings, tokenOverlays } from './extensionPoints';
+import { appearanceSettings, eyeHeightFormulas, tokenOverlays } from './extensionPoints';
+import type { EyeHeightFormulaEntry } from '../vision/eyeElevation';
 
 export const API_READY_EVENT = 'atlas-vtt:api-ready';
 export const API_UNLOAD_EVENT = 'atlas-vtt:api-unload';
@@ -31,6 +32,14 @@ export function createAtlasApi(atlasVersion: string): AtlasApi {
         return read ? tokenOverlays.add(read) : nothing;
       },
     }),
+    vision: Object.freeze({
+      registerEyeHeightFormula: (entry: EyeHeightFormulaEntry): Remove => {
+        if (!entry || typeof entry.id !== 'string' || !entry.id || typeof entry.label !== 'string' || typeof entry.compute !== 'function') {
+          return nothing;
+        }
+        return eyeHeightFormulas.add(Object.freeze({ id: entry.id, label: entry.label, compute: entry.compute }));
+      },
+    }),
   });
 }
 
@@ -45,6 +54,7 @@ export function registerAtlasApi(plugin: Plugin & { api?: AtlasApi | undefined }
   plugin.register(() => {
     appearanceSettings.clear();
     tokenOverlays.clear();
+    eyeHeightFormulas.clear();
     plugin.api = undefined;
     app.workspace.trigger(API_UNLOAD_EVENT, api);
   });

@@ -19,6 +19,8 @@ export interface VisionDefaultsForm {
   range: string;
   /** Degrees as typed; blank is all around. */
   angle: string;
+  /** Light multiplier percentage as typed (e.g. "200" for 200%); blank is 100%. */
+  lightMultiplier: string;
   senses: SenseRow[];
 }
 
@@ -30,7 +32,7 @@ export interface VisionForm extends Omit<VisionDefaultsForm, 'senses'> {
 
 /** A number field both Edit Token and the collection's Vision tab show. */
 export interface VisionFieldSpec {
-  key: 'range' | 'angle';
+  key: 'range' | 'angle' | 'lightMultiplier';
   label: string;
   /** Labelled with the map's game unit, e.g. "Sight range (ft)". */
   inGameUnits: boolean;
@@ -46,6 +48,10 @@ export const VISION_FIELDS: readonly VisionFieldSpec[] = [
   {
     key: 'angle', label: t('vision.angle'), inGameUnits: false, placeholder: '360', resetLabel: t('vision.allAround'),
     hint: t('vision.angleHint'), min: 1, max: 360,
+  },
+  {
+    key: 'lightMultiplier', label: 'Light multiplier (%)', inGameUnits: false, placeholder: '100', resetLabel: '100%',
+    hint: 'Scales bright and dim light radii for this token (e.g. 200 for Low-Light Vision)', min: 10, max: 1000,
   },
 ];
 
@@ -82,9 +88,11 @@ function hasOwnSenses(vision: TokenVision | undefined): boolean {
 
 /** The fields a collection's default vision shows; old default distances show as senses. */
 export function visionDefaultsForm(defaults: TokenVisionDefaults | undefined, definitions: readonly SenseDefinition[]): VisionDefaultsForm {
+  const mult = defaults?.lightMultiplier;
   return {
     range: numberText(defaults?.range),
     angle: numberText(defaults?.angle),
+    lightMultiplier: typeof mult === 'number' && Number.isFinite(mult) && mult > 0 && mult !== 1 ? String(Math.round(mult * 100)) : '',
     senses: senseRows(tokenSenses(defaults, definitions)),
   };
 }
@@ -98,10 +106,16 @@ export function visionForm(vision: TokenVision | undefined, definitions: readonl
   };
 }
 
-function rangeAndAngle(form: Pick<VisionDefaultsForm, 'range' | 'angle'>): Pick<TokenVisionDefaults, 'range' | 'angle'> {
+function rangeAndAngle(form: Pick<VisionDefaultsForm, 'range' | 'angle' | 'lightMultiplier'>): Pick<TokenVisionDefaults, 'range' | 'angle' | 'lightMultiplier'> {
   const range = positiveNumber(parseNumberText(form.range));
   const angle = coneAngle(parseNumberText(form.angle));
-  return { ...(range !== undefined && { range }), ...(angle !== undefined && { angle }) };
+  const rawPct = positiveNumber(parseNumberText(form.lightMultiplier ?? ''));
+  const lightMultiplier = rawPct !== undefined ? Math.max(0.1, Math.min(10, rawPct / 100)) : undefined;
+  return {
+    ...(range !== undefined && { range }),
+    ...(angle !== undefined && { angle }),
+    ...(lightMultiplier !== undefined && lightMultiplier !== 1 && { lightMultiplier }),
+  };
 }
 
 /** The default vision typed in; empty when every field is blank or unusable and no sense is listed. */

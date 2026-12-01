@@ -1,3 +1,4 @@
+import { placedLightElevation, carriedLightElevation } from '../lighting/lightElevation';
 import { lightList, readEmission } from '../lighting/lightingObjects';
 import type { TokenEntity } from '../types';
 import type { LightEmission, LightSource } from '../types/lightingTypes';
@@ -20,6 +21,8 @@ export interface ActiveLight {
   key: string;
   x: number;
   y: number;
+  /** Absolute elevation in game units; unset is 0. */
+  elevation?: number;
   emission: LightEmission;
   /** Where a light that shines one way faces: the placed light's rotation, or where the token carrying it looks (`tokenFacing`). */
   rotation?: number;
@@ -33,16 +36,41 @@ export interface ActiveLight {
  * the level give (`kept`, `measureLights`: an aura's from its token as `tokens` has it). Both the
  * picture and the rule are built from this list, so a sleeping lamp lights neither.
  */
-export function activeLights(lights: Record<string, LightSource>, tokens: Record<string, TokenEntity>, ambient: number | AmbientLight = 0, kept?: KeptLights): ActiveLight[] {
+export function activeLights(
+  lights: Record<string, LightSource>,
+  tokens: Record<string, TokenEntity>,
+  ambient: number | AmbientLight = 0,
+  kept?: KeptLights,
+  unitDistance = 5,
+  groundAt?: (p: Point) => number,
+): ActiveLight[] {
   const active: ActiveLight[] = [];
   for (const light of lightList(lights)) {
     // The ambient light where the light stands (an area light's middle): that of a zone around it, else the scene's.
     if (!isLightOn(light, typeof ambient === 'number' ? ambient : ambientAt(light, ambient))) continue;
-    active.push({ key: `light:${light.id}`, x: light.x, y: light.y, emission: light.emission, ...(light.area ? { area: light.area } : turned(light.rotation)) });
+    const elevation = placedLightElevation(light, groundAt?.(light) ?? 0);
+    active.push({
+      key: `light:${light.id}`,
+      x: light.x,
+      y: light.y,
+      ...(elevation !== 0 && { elevation }),
+      emission: light.emission,
+      ...(light.area ? { area: light.area } : turned(light.rotation)),
+    });
   }
   for (const token of Object.values(tokens)) {
     const carried = readEmission(token.light);
-    if (carried) active.push({ key: `token:${token.id}`, x: token.x, y: token.y, emission: carried, rotation: tokenFacing(token.rotation) });
+    if (carried) {
+      const elevation = carriedLightElevation(token, unitDistance);
+      active.push({
+        key: `token:${token.id}`,
+        x: token.x,
+        y: token.y,
+        ...(elevation !== 0 && { elevation }),
+        emission: carried,
+        rotation: tokenFacing(token.rotation),
+      });
+    }
   }
   if (kept) active.push(...measureLights(kept, tokens));
   return active;
@@ -68,6 +96,7 @@ export function engineLight(light: ActiveLight, scale: UnitScale): EngineLight {
     key: light.key,
     x: light.x,
     y: light.y,
+    ...(light.elevation !== undefined && light.elevation !== 0 && { elevation: light.elevation }),
     bright,
     dim,
     // Every light casts soft edges, however small its flame is set: at least a share of its reach.
@@ -76,7 +105,12 @@ export function engineLight(light: ActiveLight, scale: UnitScale): EngineLight {
     intensity: emission.intensity,
     // Darkness does not flicker: its edge is where the rules end it.
     animation: emission.darkness ? 'none' : emission.animation,
-    ...kindOf({ ...(emission.darkness && { darkness: true }), ...(emission.priority !== undefined && { priority: emission.priority }), ...(cone && { cone }) }),
+    ...kindOf({
+      ...(emission.darkness && { darkness: true }),
+      ...(emission.priority !== undefined && { priority: emission.priority }),
+      ...(cone && { cone }),
+      ...(light.elevation !== undefined && light.elevation !== 0 && { elevation: light.elevation }),
+    }),
     ...(cone && { edge: softEdge(dim) }),
     ...(light.area && !emission.darkness && { surface: light.area }),
   };

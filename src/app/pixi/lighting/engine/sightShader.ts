@@ -1,5 +1,6 @@
 import { SENSE_FADE } from '../../../lighting/lightingConstants';
 import { FADE_GLSL, GLSL_VERSION } from './glsl';
+import { HEIGHT_3D_GLSL } from './heightGlsl';
 import { WEDGE_GLSL } from './wedges';
 
 export const sightVertex = `${GLSL_VERSION}
@@ -22,10 +23,17 @@ export const sightFragment = `${GLSL_VERSION}
 in vec2 vWorld;
 uniform vec4 uChannel;
 uniform vec3 uFade;
+uniform float uEyeZ;
+uniform float uHasHeightSight;
 out vec4 finalColor;
 ${WEDGE_GLSL}
 ${FADE_GLSL}
+${HEIGHT_3D_GLSL}
 void main() {
+  if (uHasHeightSight > 0.5 && uFiniteWallCount > 0) {
+    float tz = terrainElevAt(vWorld);
+    if (!finiteWallsClear(uFade.xy, uEyeZ, vWorld, tz)) discard;
+  }
   float seen = 1.0;
   if (uFade.z > 0.0) seen = fadeOf((uFade.z - distance(vWorld, uFade.xy)) / (uFade.z * ${SENSE_FADE.toFixed(4)}));
   finalColor = uChannel * wedgeShare(vWorld, uFade.xy, seen, 0.0);

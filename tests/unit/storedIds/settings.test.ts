@@ -103,6 +103,8 @@ const HOTKEY_IDS = [
   'redo',
   'redoAlt',
   'sceneSwitcher',
+  'terrain',
+  'tokenPeek',
   'selectAll',
   'silence',
   'soundPage',

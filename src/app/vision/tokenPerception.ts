@@ -1,5 +1,7 @@
 import type { TokenEntity } from '../types';
 import { movedWhileHeld } from '../lighting/sightOnDrop';
+import { tokenHeight } from '../measure/tokenHeight';
+import { defaultStature } from './eyeElevation';
 import { lightLevelAt } from './lightLevels';
 import { perceive, targetOf, withinReach, type Perception, type PerceptionOptions } from './perception';
 import type { AmbientLight, LightReach, Sight } from './sight';
@@ -38,7 +40,19 @@ export function tokenPerception(
     const at = { x: token.x, y: token.y };
     if (token.isHidden) return 'unseen';
     if (policy.alwaysSeen(token)) return !movedWhileHeld(token, held) || withinReach(at, sight) ? 'seen' : 'unseen';
-    return perceive(at, sight, () => lightLevelAt(at, ambient, lights), targetOf(tokenEffects(token, conditions)));
+    const z = tokenHeight(token);
+    const topZ = z + defaultStature(token);
+    const target = { ...targetOf(tokenEffects(token, conditions)), z, topZ };
+    const maxMult = sight.regions.reduce((best, r) => (r.lightMultiplier && r.lightMultiplier > best ? r.lightMultiplier : best), 1);
+    return perceive(
+      at,
+      sight,
+      () => lightLevelAt(at, ambient, lights, {
+        ...(sight.finiteWalls?.length && { finiteWalls: sight.finiteWalls, targetZ: z }),
+        ...(maxMult !== 1 && { lightMultiplier: maxMult }),
+      }),
+      target,
+    );
   };
   return (tokenId) => {
     const token = tokens[tokenId];

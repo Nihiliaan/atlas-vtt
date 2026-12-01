@@ -3,6 +3,8 @@ import { levelObjects } from '../../levels/levelObjects';
 import { difficultCells } from '../../mapFeatures/featureIndex';
 import { mapFeatureList } from '../../mapFeatures/mapFeatures';
 import { movedGameUnits } from '../../measure/dragMovement';
+import { isTokenOnGround } from '../../measure/tokenHeight';
+import { effectiveTerrainIndex } from '../../terrain/effectiveTerrain';
 import { mapTokens } from '../../tokens/offMap';
 import { dragPathCells } from '../marks/index.ts';
 import type { Point } from '../movement/index.ts';
@@ -22,7 +24,15 @@ export function playerMoveDistance(state: TurnMoveState, measurement: Measuremen
   const path = playerRulerPath(state, token, from, to);
   if (path === null) return null;
   const settings = measurement ?? resolveMeasurementSettings(undefined, state.grid);
-  const difficult = difficultCells(mapFeatureList(levelObjects(state).mapFeatures));
-  const cells = dragPathCells({ grid: state.grid, measurement: settings, difficult }, path, token.size || 1, state.grid.snapToGrid ?? true);
+  const objects = levelObjects(state);
+  const difficult = difficultCells(mapFeatureList(objects.mapFeatures));
+  const terrain = effectiveTerrainIndex(state.grid, objects);
+  const cells = dragPathCells(
+    { grid: state.grid, measurement: settings, difficult, terrain },
+    path,
+    token.size || 1,
+    state.grid.snapToGrid ?? true,
+    { onGround: isTokenOnGround(token), movementProfile: token.movementProfile },
+  );
   return movedGameUnits(cells, settings);
 }

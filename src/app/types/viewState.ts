@@ -12,6 +12,7 @@ import type { PartyValues } from './partyTypes';
 import type { LevelAlignment, LevelLink, LevelSurface, SceneLevel } from './sceneLevelTypes';
 import type { LiquidSurface } from './liquidTypes';
 import type { MapFeature } from './mapFeatureTypes';
+import type { TerrainCell, TerrainContour, TerrainStair } from './terrainTypes';
 import type { KeptMeasure } from '../measure/measureTypes';
 import type { TurnMove } from '../measure/turnMoves';
 import type { SavedPlayerFrame } from './playerCamera';
@@ -85,6 +86,12 @@ export interface ViewState extends ViewUIState {
     liquids?: Record<string, LiquidSurface>;
     /** Measurements that stay on the map; absent until the first is kept. Read with `measureList`. */
     measures?: Record<string, KeptMeasure>;
+    /** Grid terrain cells (elevation, terrain type, contour group); absent until the first is painted. */
+    terrain?: Record<string, TerrainCell>;
+    /** Persistent terrain contour entities (elevation-only); absent until the first is drawn. */
+    contours?: Record<string, TerrainContour>;
+    /** Persistent stair/slope entities connecting two contours; absent until the first is drawn. */
+    terrainStairs?: Record<string, TerrainStair>;
   };
 
   camera: CameraState;
@@ -146,7 +153,7 @@ export interface ViewState extends ViewUIState {
   _audioDirty: boolean;
 
   // Tool and selection state
-  activeTool: 'move' | 'select' | 'fog' | 'draw' | 'measure' | 'eraser' | 'asset' | 'note-pin' | 'laser-pointer' | 'wall' | 'audio' | 'stairs';
+  activeTool: 'move' | 'select' | 'fog' | 'draw' | 'measure' | 'eraser' | 'asset' | 'note-pin' | 'laser-pointer' | 'wall' | 'audio' | 'stairs' | 'terrain';
   /**
    * The tool in use when a press with the measure key held took the map (`holdRuler`): until it
    * is let go, `activeTool` is the measure tool, which measures with a ruler and keeps nothing,

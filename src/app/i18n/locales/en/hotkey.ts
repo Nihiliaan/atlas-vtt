@@ -13,6 +13,7 @@ export const hotkey = {
   'hotkey.levelDown': 'Show the level below',
   'hotkey.move': 'Move / selection tools',
   'hotkey.fog': 'Fog tools',
+  'hotkey.terrain': 'Terrain tool',
   'hotkey.draw': 'Draw tool',
   'hotkey.drawSmaller': 'Smaller drawing or fog brush',
   'hotkey.drawLarger': 'Larger drawing or fog brush',

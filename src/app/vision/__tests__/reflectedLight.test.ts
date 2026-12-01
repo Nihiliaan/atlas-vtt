@@ -181,4 +181,20 @@ describe('floorLight', () => {
     expect(floorLight({ bright: 200, dim: 400 }, 400)).toBe(0);
     expect(floorLight({ bright: 0, dim: 400 }, 200)).toBeLessThan(0.4 / 1.25);
   });
+
+  it('skips reflection samples blocked in 3D by a finite-height wall', () => {
+    // Box around (500, 250) with solid top/right/bottom walls and a 1ft-gap wall on the left (x = 450).
+    const boxWalls: WallSegment[] = [
+      { id: 'top', kind: 'wall', type: 'solid', p1: { x: 450, y: 200 }, p2: { x: 550, y: 200 } },
+      { id: 'right', kind: 'wall', type: 'solid', p1: { x: 550, y: 200 }, p2: { x: 550, y: 300 } },
+      { id: 'bottom', kind: 'wall', type: 'solid', p1: { x: 550, y: 300 }, p2: { x: 450, y: 300 } },
+      { id: 'left-gap', kind: 'wall', type: 'solid', p1: { x: 450, y: 200 }, p2: { x: 450, y: 300 }, bottomElevation: 1 },
+    ];
+    const cache = new LightReaches();
+    const high = cache.sync([{ ...torch(500, 250), elevation: 50 }], boxWalls, AREA, SAMPLING)[0]!;
+    expect(high.reflection?.filter((part) => part.origin.x < 450) ?? []).toHaveLength(0);
+
+    const low = cache.sync([{ ...torch(500, 250), elevation: 0 }], boxWalls, AREA, SAMPLING)[0]!;
+    expect((low.reflection?.filter((part) => part.origin.x < 450) ?? []).length).toBeGreaterThan(0);
+  });
 });

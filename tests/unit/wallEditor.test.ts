@@ -8,7 +8,6 @@ import { BUILT_IN_SYSTEM_PRESETS } from '../../src/app/gameSystems/builtInPreset
 import { GENERIC_LIGHT_PRESETS } from '../../src/app/gameSystems/lightPresets/generic';
 import { lightPresetsOnMap } from '../../src/app/lighting/lightPresetChoice';
 import { openShapeOf } from '../../src/app/pixi/utils/openShape';
-import { watchInput } from '../../src/app/packages/components/primitives/lastInput';
 import { WallEditor } from '../../src/app/pixi/lighting/WallEditor';
 import { showWallMenu } from '../../src/app/pixi/lighting/lightingMenus';
 import type { ContextMenuEntry } from '../../src/app/react/root/ContextMenuContext';
@@ -40,6 +39,7 @@ function setup(): { editor: WallEditor; store: ViewAtlasStore; wall: string; bus
   const store = createViewAtlasStore(app, `wall-editor-${Math.random()}`);
   store.getState().setPersistenceEnabled(false);
   store.getState().setActiveTool('wall');
+  store.getState().setLightingTool({ mode: 'draw', drawMode: 'point-to-point' });
   const wall = store.getState().addObject('walls', { type: 'solid', p1: { x: 100, y: 100 }, p2: { x: 300, y: 100 }, closed: true });
   const bus = new EventEmitter();
   const editor = new WallEditor(viewport, store, bus, () => undefined, () => lights.current);
@@ -54,15 +54,17 @@ function setup(): { editor: WallEditor; store: ViewAtlasStore; wall: string; bus
 }
 
 describe('WallEditor', () => {
-  it('drags a wall handle while its layer shows, the end landing on the grid', () => {
-    const { editor, store, wall } = setup();
+  it('drags a wall handle in select mode, the end landing on the grid', () => {
+    const { editor, store, wall, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
     expect(editor.pointerDown({ x: 100, y: 100 }, false, false)).toBe(true);
     editor.pointerMove({ x: 140, y: 160 });
     expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 140, y: 175 });
   });
 
   it('puts a dragged wall end back when its press is lost, and leaves no undo step', () => {
-    const { editor, store, wall } = setup();
+    const { editor, store, wall, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
     const steps = (): number => getHistoryStore(store)?.getState().pastStates.length ?? 0;
     const before = steps();
     editor.pointerDown({ x: 100, y: 100 }, false, false);
@@ -75,7 +77,7 @@ describe('WallEditor', () => {
     expect(store.getState().objects.walls[wall]?.p1).toEqual({ x: 100, y: 100 });
   });
 
-  it('drops a wall drawn freehand when its press is lost, and keeps a chain placed corner by corner', () => {
+  it('drops a wall drawn freehand when its press is lost, and keeps a stroke released', () => {
     const { editor, store, bus } = setup();
     const walls = (): number => Object.keys(store.getState().objects.walls).length;
     bus.emit('wall-mode-changed', 'freeform');
@@ -93,10 +95,9 @@ describe('WallEditor', () => {
     expect(walls()).toBeGreaterThan(1);
   });
 
-  // Whoever hides the layer ends what was under way (`afterVisibilityChange`); the editor itself
-  // also takes no pointer while hidden, so a drag cannot go on unseen even before that call.
   it('moves nothing from the moment its layer is hidden', () => {
-    const { editor, store, wall } = setup();
+    const { editor, store, wall, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
     editor.pointerDown({ x: 100, y: 100 }, false, false);
     editor.layer.visible = false;
     editor.pointerMove({ x: 140, y: 160 });
@@ -140,224 +141,90 @@ function others(store: ViewAtlasStore, id: string): WallSegment[] {
   return Object.values(store.getState().objects.walls).filter((wall) => wall.id !== id);
 }
 
-describe('a chain of walls under a finger', () => {
-  /** A pointer event as a device of `kind` sends it: what the map's reach goes by. */
-  function use(kind: 'mouse' | 'touch'): void {
-    const event = new Event('pointerdown', { bubbles: true });
-    Object.defineProperty(event, 'pointerType', { value: kind });
-    document.body.dispatchEvent(event);
-  }
-  /** Two corners placed with Shift, which keeps the chain going; the third lands on the second's wall end (a finger's tap ends the chain there, a mouse's click adds nothing); then one more elsewhere. */
-  function chainThenTap(kind: 'mouse' | 'touch'): WallSegment[] {
-    const { editor, store, wall } = setup();
-    const stopWatching = watchInput(document);
-    use(kind);
-    try {
-      editor.pointerDown({ x: 500, y: 400 }, true, false);
-      editor.pointerDown({ x: 600, y: 400 }, true, false);
-      editor.pointerDown({ x: 600, y: 390 }, true, false);
-      editor.pointerDown({ x: 700, y: 420 }, true, false);
-      return others(store, wall);
-    } finally {
-      use('mouse');
-      stopWatching();
-    }
-  }
-
-  it('ends on a tap on its last corner, the second tap of a double tap: the next tap begins another', () => {
-    expect(chainThenTap('touch')).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }]);
-  });
-
-  it('goes on from its last corner for a mouse, whose double click ends it', () => {
-    expect(chainThenTap('mouse')).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }, { p1: { x: 595, y: 385 }, p2: { x: 700, y: 420 } }]);
-  });
-});
-
-describe('a chain of walls without Shift', () => {
-  function use(kind: 'mouse' | 'touch'): void {
-    const event = new Event('pointerdown', { bubbles: true });
-    Object.defineProperty(event, 'pointerType', { value: kind });
-    document.body.dispatchEvent(event);
-  }
-  /** Three corners placed with no key held, each press released. */
-  const buses = new WeakMap<WallEditor, EventEmitter>();
-  const busOf = (editor: WallEditor): EventEmitter => buses.get(editor)!;
-  function threeTaps(kind: 'mouse' | 'touch'): { walls: WallSegment[]; store: ViewAtlasStore; editor: WallEditor } {
-    const { editor, store, wall, bus } = setup();
-    buses.set(editor, bus);
-    const stopWatching = watchInput(document);
-    use(kind);
-    try {
-      for (const corner of [{ x: 500, y: 400 }, { x: 600, y: 400 }, { x: 600, y: 500 }]) {
-        editor.pointerDown(corner, false, false);
-        editor.pointerUp();
-      }
-      // Corners land on the grid's half-cell points (70px cells): (500,400)→(490,385), (600,400)→(595,385), (600,500)→(595,490).
-      return { walls: others(store, wall), store, editor };
-    } finally {
-      use('mouse');
-      stopWatching();
-    }
-  }
-
-  it('goes on from corner to corner under a finger, which can hold no Shift, as one undo step once it ends', () => {
-    const { walls, store, editor } = threeTaps('touch');
-    expect(walls).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }, { p1: { x: 595, y: 385 }, p2: { x: 595, y: 490 } }]);
-    expect(new Set(walls.map((wall) => wall.chainId)).size).toBe(1);
-    expect(editor.drawingChain).toBe(true);
-    const steps = (): number => getHistoryStore(store)?.getState().pastStates.length ?? 0;
-    const before = steps();
-    openShapeOf(store).finish();
-    expect(editor.drawingChain).toBe(false);
-    expect(steps()).toBe(before + 1);
-  });
-
-  it('keeps a finger\'s walls when the tool\'s mode or the tool is left with the chain under way, where a keyboard\'s chain is dropped', () => {
-    const touched = threeTaps('touch');
-    touched.store.getState().setLightingTool({ mode: 'place-light' });
-    // The controller hands the store's choice on as this event.
-    touched.editor.layer.visible = true;
-    const steps = (store: ViewAtlasStore): number => getHistoryStore(store)?.getState().pastStates.length ?? 0;
-    const before = steps(touched.store);
-    busOf(touched.editor).emit('wall-submode-changed', 'place-light');
-    expect(touched.editor.drawingChain).toBe(false);
-    expect(Object.keys(touched.store.getState().objects.walls)).toHaveLength(3);
-    expect(steps(touched.store)).toBe(before + 1);
-
-    // With Shift, by a mouse: Escape's kind of chain, which leaving the mode drops as before.
-    const { editor, store, wall, bus } = setup();
-    editor.pointerDown({ x: 500, y: 400 }, true, false);
-    editor.pointerDown({ x: 600, y: 400 }, true, false);
-    editor.pointerDown({ x: 600, y: 500 }, true, false);
-    expect(others(store, wall)).toHaveLength(2);
-    bus.emit('wall-submode-changed', 'place-light');
-    expect(others(store, wall)).toEqual([]);
-  });
-
-  it('ends with its second corner for a mouse, and the third click begins another', () => {
-    const { walls, editor } = threeTaps('mouse');
-    expect(walls).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }]);
-    expect(editor.drawingChain).toBe(true);
-  });
-});
-
-describe('a chain of walls and the buttons of the shape under way', () => {
+describe('WallEditor drawing like the Draw toolset', () => {
   const steps = (store: ViewAtlasStore): number => getHistoryStore(store)?.getState().pastStates.length ?? 0;
 
-  it('tells of the chain while it waits for a corner, and takes its last corner back with the wall that led to it', () => {
+  it('draws a straight wall by dragging in line mode, without grabbing existing walls', () => {
     const { editor, store, wall } = setup();
-    const open = openShapeOf(store);
-    expect(open.state).toBeNull();
-    editor.pointerDown({ x: 500, y: 400 }, true, false);
-    editor.pointerUp();
-    expect(open.state).toEqual({ canFinish: true, canGoBack: false });
-    editor.pointerDown({ x: 600, y: 400 }, true, false);
-    editor.pointerDown({ x: 600, y: 500 }, true, false);
-    expect(open.state).toEqual({ canFinish: true, canGoBack: true });
-    expect(others(store, wall)).toHaveLength(2);
-    open.back();
-    expect(others(store, wall)).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } }]);
-    // The chain goes on from the corner before.
-    editor.pointerDown({ x: 700, y: 400 }, true, false);
-    expect(others(store, wall).map((segment) => segment.p1)).toEqual([{ x: 490, y: 385 }, { x: 595, y: 385 }]);
-    open.finish();
-    expect(open.state).toBeNull();
+    // Dragging from an existing wall endpoint draws a new wall instead of moving the existing one.
+    drag(editor, { x: 300, y: 100 }, { x: 300, y: 250 });
+    expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 300, y: 100 });
+    expect(others(store, wall)).toMatchObject([{ p1: { x: 300, y: 100 }, p2: { x: 315, y: 245 } }]);
   });
 
-  it('leaves no undo step for a chain whose corners were all taken back', () => {
+  it('places a polyline click by click, supports Backspace and Enter, and commits as one undo step', () => {
     const { editor, store, wall } = setup();
     const open = openShapeOf(store);
     const before = steps(store);
-    editor.pointerDown({ x: 500, y: 400 }, true, false);
-    editor.pointerDown({ x: 600, y: 400 }, true, false);
-    open.back();
+    click(editor, { x: 500, y: 400 });
+    expect(editor.drawingChain).toBe(true);
     expect(open.state).toEqual({ canFinish: true, canGoBack: false });
-    expect(others(store, wall)).toEqual([]);
-    open.finish();
-    expect(steps(store)).toBe(before);
-    // The next chain is a step of its own.
-    editor.pointerDown({ x: 500, y: 400 }, false, false);
-    editor.pointerDown({ x: 600, y: 400 }, false, false);
+    editor.pointerMove({ x: 600, y: 400 });
+    click(editor, { x: 600, y: 400 });
+    expect(open.state).toEqual({ canFinish: true, canGoBack: true });
+    editor.pointerMove({ x: 600, y: 500 });
+    click(editor, { x: 600, y: 500 });
+    expect(editor.handleBackspace()).toBe(true);
+    editor.pointerMove({ x: 700, y: 400 });
+    click(editor, { x: 700, y: 400 });
+    expect(editor.handleEnter()).toBe(true);
+    expect(editor.drawingChain).toBe(false);
+    expect(open.state).toBeNull();
+    expect(others(store, wall)).toMatchObject([
+      { p1: { x: 490, y: 385 }, p2: { x: 595, y: 385 } },
+      { p1: { x: 595, y: 385 }, p2: { x: 700, y: 385 } },
+    ]);
     expect(steps(store)).toBe(before + 1);
   });
 
-  it('drops a chain whose first corner came from a press that is lost, and keeps one whose press was released', () => {
+  it('ends a wall on a wall end close by, and lands where the pointer is with Alt', () => {
     const { editor, store, wall } = setup();
-    const open = openShapeOf(store);
-    // The first finger of two that move the map: its press reached the editor, its release never does.
-    editor.pointerDown({ x: 500, y: 400 }, false, false);
-    expect(editor.drawingChain).toBe(true);
-    editor.pointerCancel();
-    expect(editor.drawingChain).toBe(false);
-    expect(open.state).toBeNull();
-    editor.pointerDown({ x: 500, y: 400 }, false, false);
-    editor.pointerUp();
-    editor.pointerCancel();
-    expect(editor.drawingChain).toBe(true);
-    editor.pointerDown({ x: 600, y: 400 }, false, false);
-    expect(others(store, wall)).toHaveLength(1);
-  });
-});
-
-describe('WallEditor joining walls', () => {
-  it('starts a wall on a wall end clicked in place, joined to it, and leaves that end where it was', () => {
-    const { editor, store, wall } = setup();
-    click(editor, { x: 302, y: 103 });
-    // Away from ends the corner lands on the grid's half-cell points (70px cells); the joined end itself stays put.
-    click(editor, { x: 300, y: 250 });
-    expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 300, y: 100 });
-    expect(others(store, wall)).toMatchObject([{ p1: { x: 300, y: 100 }, p2: { x: 315, y: 245 } }]);
-  });
-
-  it('ends a wall on a wall end close by, on the grid rather than a wall line it crosses, and where the pointer is with Alt', () => {
-    const { editor, store, wall } = setup();
-    click(editor, { x: 500, y: 400 });
-    click(editor, { x: 306, y: 104 });
+    drag(editor, { x: 500, y: 400 }, { x: 306, y: 104 });
     expect(others(store, wall)).toMatchObject([{ p1: { x: 490, y: 385 }, p2: { x: 300, y: 100 } }]);
+    editor.pointerDown({ x: 600, y: 500 }, false, false, true);
+    editor.pointerMove({ x: 306, y: 104 }, true);
+    editor.pointerUp();
+    expect(others(store, wall)[1]).toMatchObject({ p1: { x: 600, y: 500 }, p2: { x: 306, y: 104 } });
+  });
+
+  it('draws a rectangle of 4 walls and an ellipse of closed segments in one undo step each', () => {
+    const { editor, store, wall, bus } = setup();
+    const before = steps(store);
+    bus.emit('wall-mode-changed', 'rectangle');
+    drag(editor, { x: 100, y: 200 }, { x: 240, y: 340 });
+    const rectWalls = others(store, wall);
+    expect(rectWalls).toHaveLength(4);
+    expect(new Set(rectWalls.map((w) => w.chainId)).size).toBe(1);
+    expect(steps(store)).toBe(before + 1);
+
+    bus.emit('wall-mode-changed', 'ellipse');
+    drag(editor, { x: 400, y: 200 }, { x: 540, y: 340 });
+    const allAdded = others(store, wall);
+    expect(allAdded.length).toBeGreaterThan(8);
+    expect(steps(store)).toBe(before + 2);
+  });
+
+  it('does not start drawing when clicking empty floor in select mode or with Ctrl held', () => {
+    const { editor, store, wall, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
     click(editor, { x: 500, y: 500 });
-    click(editor, { x: 200, y: 100 });
-    click(editor, { x: 600, y: 500 });
-    click(editor, { x: 306, y: 104 }, true);
-    expect(others(store, wall).map((other) => other.p2)).toEqual([{ x: 300, y: 100 }, { x: 210, y: 105 }, { x: 306, y: 104 }]);
-    expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 300, y: 100 });
-  });
-
-  it('ends a chain on a click on the corner it just placed, as a right-click does', () => {
-    const { editor, store, wall } = setup();
-    click(editor, { x: 302, y: 103 });
-    // Shift holds the chain; a click back on the corner just placed ends it with what it has.
-    editor.pointerDown({ x: 300, y: 250 }, true, false);
-    editor.pointerUp();
-    editor.pointerDown({ x: 300, y: 250 }, true, false);
-    editor.pointerUp();
-    expect(others(store, wall)).toMatchObject([{ p1: { x: 300, y: 100 }, p2: { x: 315, y: 245 } }]);
     expect(editor.drawingChain).toBe(false);
+    expect(others(store, wall)).toEqual([]);
+
+    bus.emit('wall-submode-changed', 'draw');
+    editor.pointerDown({ x: 500, y: 500 }, false, true);
+    editor.pointerUp();
+    expect(editor.drawingChain).toBe(false);
+    expect(others(store, wall)).toEqual([]);
   });
 
-  it('continues the chain of the wall it starts on', () => {
-    const { editor, store, wall } = setup();
-    const chained = store.getState().addObject('walls', { type: 'solid', p1: { x: 500, y: 100 }, p2: { x: 600, y: 100 }, chainId: 'room', closed: true });
-    click(editor, { x: 600, y: 100 });
-    click(editor, { x: 600, y: 200 });
-    // Where two walls meet, the new one belongs to neither chain.
-    click(editor, { x: 300, y: 100 });
-    click(editor, { x: 300, y: 50 });
-    const added = others(store, wall).filter((other) => other.id !== chained);
-    expect(added.map((other) => other.chainId)).toEqual(['room', expect.not.stringMatching(/^room$/)]);
-  });
-
-  it('lands a dragged wall end on another, and the joint then moves as one', () => {
-    const { editor, store, wall } = setup();
-    const other = store.getState().addObject('walls', { type: 'solid', p1: { x: 500, y: 300 }, p2: { x: 600, y: 300 }, closed: true });
-    drag(editor, { x: 300, y: 100 }, { x: 494, y: 305 });
-    expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 500, y: 300 });
-    drag(editor, { x: 500, y: 300 }, { x: 520, y: 330 });
-    // Away from ends the joint lands on the grid's half-cell points (70px cells), both walls moving as one.
-    expect(store.getState().objects.walls[wall]?.p2).toEqual({ x: 525, y: 315 });
-    expect(store.getState().objects.walls[other]?.p1).toEqual({ x: 525, y: 315 });
-    // Never onto its own wall's far end.
-    drag(editor, { x: 600, y: 300 }, { x: 523, y: 333 });
-    expect(store.getState().objects.walls[other]?.p2).toEqual({ x: 525, y: 350 });
+  it('deletes selected walls on handleDelete and returns false when nothing is selected', () => {
+    const { editor, store, wall, bus } = setup();
+    expect(editor.handleDelete()).toBe(false);
+    bus.emit('wall-submode-changed', 'select');
+    editor.walls.selectWallChain(wall, false);
+    expect(editor.handleDelete()).toBe(true);
+    expect(store.getState().objects.walls[wall]).toBeUndefined();
   });
 });
 
@@ -468,8 +335,9 @@ describe('the wall menu', () => {
 
 describe('the wall marquee', () => {
   it('takes the walls its box touches, and with Ctrl keeps the selection it had', () => {
-    const { editor, store, wall } = setup();
-    const other = store.getState().addWall({ type: 'solid', p1: { x: 500, y: 500 }, p2: { x: 700, y: 500 }, closed: true });
+    const { editor, store, wall, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
+    const other = store.getState().addObject('walls', { type: 'solid', p1: { x: 500, y: 500 }, p2: { x: 700, y: 500 }, closed: true });
     drag(editor, { x: 50, y: 50 }, { x: 350, y: 150 });
     expect(editor.walls.getSelectedWallIds()).toEqual([wall]);
     editor.pointerDown({ x: 450, y: 450 }, false, true);
@@ -479,13 +347,14 @@ describe('the wall marquee', () => {
   });
 
   it('takes nothing where its box crosses no wall, and Escape drops it while it is drawn', () => {
-    const { editor, store } = setup();
+    const { editor, store, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
     editor.pointerDown({ x: 400, y: 400 }, false, false);
     editor.pointerMove({ x: 450, y: 450 });
     editor.pointerUp();
     expect(editor.walls.getSelectedWallIds()).toEqual([]);
     // A dragged press starts no chain.
-    expect(Object.values(store.getState().objects.walls)).toHaveLength(1);
+    expect(Object.keys(store.getState().objects.walls)).toHaveLength(1);
     editor.pointerDown({ x: 50, y: 50 }, false, false);
     editor.pointerMove({ x: 350, y: 150 });
     expect(editor.handleEscape()).toBe(true);
@@ -493,37 +362,20 @@ describe('the wall marquee', () => {
     expect(editor.walls.getSelectedWallIds()).toEqual([]);
   });
 
-  it('starts a chain where a press is released in place', () => {
-    const { editor, store } = setup();
-    editor.pointerDown({ x: 490, y: 420 }, false, false);
-    // Two screen pixels: still a click, not a marquee.
-    editor.pointerMove({ x: 492, y: 421 });
-    editor.pointerUp();
-    click(editor, { x: 493, y: 350 });
-    const walls = Object.values(store.getState().objects.walls);
-    expect(walls).toHaveLength(2);
-    expect(walls.find((side) => side.p1.y === 420)).toMatchObject({ p1: { x: 490, y: 420 } });
-  });
-
-  it('lets a click on the floor let go of the selection, and starts a wall only where none is held', () => {
-    const { editor, store, wall } = setup();
+  it('lets a click on the floor let go of the selection in select mode', () => {
+    const { editor, store, wall, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
     editor.walls.selectWallChain(wall, false);
     click(editor, { x: 500, y: 500 });
     expect(editor.walls.getSelectedWallIds()).toEqual([]);
-    // The click that let go started nothing.
-    expect(Object.values(store.getState().objects.walls)).toHaveLength(1);
-    // Nothing held now: the same click starts a wall.
-    click(editor, { x: 500, y: 500 });
-    click(editor, { x: 560, y: 350 });
-    const walls = Object.values(store.getState().objects.walls);
-    expect(walls).toHaveLength(2);
-    expect(walls.find((side) => side.id !== wall)).toMatchObject({ p1: { x: 490, y: 490 }, p2: { x: 560, y: 350 } });
+    expect(Object.keys(store.getState().objects.walls)).toHaveLength(1);
   });
 });
 
 describe('dragging walls by their lines', () => {
   it('moves a wall by its line on the half-cell points of its first end\'s class, one undo step', () => {
-    const { editor, store, wall } = setup();
+    const { editor, store, wall, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
     drag(editor, { x: 160, y: 102 }, { x: 240, y: 140 });
     // The anchor (100,100) rides to (175,140); the whole wall follows at (75,40).
     expect(store.getState().objects.walls[wall]).toMatchObject({ p1: { x: 175, y: 140 }, p2: { x: 375, y: 140 } });
@@ -532,9 +384,10 @@ describe('dragging walls by their lines', () => {
   });
 
   it('keeps an aligned wall on the crossings, and frees it with Alt', () => {
-    const { editor, store, wall } = setup();
-    store.getState().deleteWall(wall);
-    const aligned = store.getState().addWall({ type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 280, y: 0 }, closed: true });
+    const { editor, store, wall, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
+    store.getState().removeObjects([wall]);
+    const aligned = store.getState().addObject('walls', { type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 280, y: 0 }, closed: true });
     drag(editor, { x: 140, y: 3 }, { x: 210, y: 70 });
     expect(store.getState().objects.walls[aligned]).toMatchObject({ p1: { x: 70, y: 70 }, p2: { x: 350, y: 70 } });
     drag(editor, { x: 210, y: 73 }, { x: 280, y: 90 }, true);
@@ -542,10 +395,11 @@ describe('dragging walls by their lines', () => {
   });
 
   it('drags a whole selection as one, undone as one', () => {
-    const { editor, store, wall } = setup();
-    store.getState().deleteWall(wall);
-    const top = store.getState().addWall({ type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 280, y: 0 }, closed: true });
-    const bottom = store.getState().addWall({ type: 'solid', p1: { x: 0, y: 280 }, p2: { x: 280, y: 280 }, closed: true });
+    const { editor, store, wall, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
+    store.getState().removeObjects([wall]);
+    const top = store.getState().addObject('walls', { type: 'solid', p1: { x: 0, y: 0 }, p2: { x: 280, y: 0 }, closed: true });
+    const bottom = store.getState().addObject('walls', { type: 'solid', p1: { x: 0, y: 280 }, p2: { x: 280, y: 280 }, closed: true });
     editor.walls.selectWallChain(top, false);
     editor.walls.selectWallChain(bottom, true);
     drag(editor, { x: 140, y: 3 }, { x: 210, y: 70 });
@@ -557,8 +411,9 @@ describe('dragging walls by their lines', () => {
   });
 
   it('opens or closes a door clicked in place on its line, and moves it when the press drags', () => {
-    const { editor, store } = setup();
-    const door = store.getState().addWall({ type: 'door', p1: { x: 0, y: 350 }, p2: { x: 280, y: 350 }, closed: true });
+    const { editor, store, bus } = setup();
+    bus.emit('wall-submode-changed', 'select');
+    const door = store.getState().addObject('walls', { type: 'door', p1: { x: 0, y: 350 }, p2: { x: 280, y: 350 }, closed: true });
     click(editor, { x: 140, y: 352 });
     expect(store.getState().objects.walls[door]?.closed).toBe(false);
     drag(editor, { x: 140, y: 352 }, { x: 210, y: 420 });

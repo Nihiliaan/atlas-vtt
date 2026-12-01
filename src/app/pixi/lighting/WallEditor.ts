@@ -7,83 +7,84 @@ import type { ViewAtlasStore } from '../../storeFactory';
 import { placesFreely } from '../../types/toolSwitches';
 import { WallTool, type WallToolMode, type WallToolSubMode } from '../../tools/WallTool';
 import type { Point } from '../../types/visionTypes';
-import type { WallType } from '../../types/wallTypes';
+import type { WallInput, WallType } from '../../types/wallTypes';
 import { DoorPlacement } from '../vision/DoorPlacement';
 import { WallInteraction } from '../vision/WallInteraction';
 import { WallRenderer } from '../vision/WallRenderer';
 import type { Box } from '../../vision/polygonBounds';
 import { areaTouches } from '../../annotations/selectArea';
-import { WallDrawingSession } from './WallDrawingSession';
-import { splitWall } from './wallEdits';
-import { chainEndingAt, wallEndNear, wallEndReach } from './wallEnds';
+import type { MadeShape } from '../../annotations/madeDrawing';
+import { ellipsePoints, rectanglePoints } from '../../annotations/shapeOutlines';
+import { DrawGesture, type DrawGestureResult, type DrawPointer, type GestureMode } from '../annotations/drawGesture';
+import { simplifyStroke } from './wallEdits';
+import { wallEndNear } from './wallEnds';
 import { snapWallCorner, wallSnapGrid } from './wallGridSnap';
-import { fingerReaches } from '../utils/pointerReach';
 import { levelObjects } from '../../levels/levelObjects';
 import { openShapeOf, type OpenShape, type OpenShapeControls } from '../utils/openShape';
-
-interface SegmentEvent { p1: Point; p2: Point; type: WallType; chainId: string }
+import { newId } from '../../utils/ids';
 
 /** Screen pixels a pressed floor must travel before the press is a marquee: less is a click. */
 const MARQUEE_THRESHOLD = 4;
 
-/** A press on the floor of a point-to-point tool: dragged past a click's reach, a marquee; released in place, a chain starts there. */
+/** Maps the wall tool's drawing mode to the shared `DrawGesture` mode. */
+function toGestureMode(mode: WallToolMode): GestureMode {
+  if (mode === 'freeform') return 'pen';
+  if (mode === 'rectangle' || mode === 'shape') return 'rectangle';
+  if (mode === 'ellipse') return 'ellipse';
+  return 'line';
+}
+
+/** A press on the floor of the select/rooms tool: dragged past a click's reach, a marquee. */
 interface Marquee {
   pressAt: Point;
   addTo: boolean;
-  shift: boolean;
-  free: boolean;
   /** Set once the press has become a drag. */
   box: Box | null;
 }
 
 /**
- * The lighting tool's editor: wall lines and their handles, and the tool's input to them. Lights
- * have their own markers, which take the pointer before the editor does (`LightInteraction`);
- * the editor only keeps which of them are selected. It takes input only while its layer shows
- * (`shown`); whoever owns the layer's visibility calls `afterVisibilityChange`, which ends
- * whatever was under way once it is hidden, so nothing is drawn or dragged where no one sees it.
+ * The lighting tool's editor: wall lines and their handles, and the tool's input to them.
+ * In `draw` mode, wall drawing uses `DrawGesture` so line/polyline, freehand, rectangle,
+ * and ellipse behave identically to the Draw toolset. In `select` (or `rooms`) mode,
+ * clicking/dragging selects and moves walls, joints, and lights.
  */
 export class WallEditor {
   readonly renderer: WallRenderer;
   readonly walls: WallInteraction;
   readonly doors: DoorPlacement;
   private readonly tool: WallTool;
-  private readonly drawing: WallDrawingSession;
+  private readonly gesture = new DrawGesture();
   private readonly cleanups: Array<() => void> = [];
-  /** Alt was held at the last pointer move: what is drawn lands where the pointer is, not on a wall end close by. */
+  /** Alt was held at the last pointer event: what is drawn lands where the pointer is, not on a wall end close by. */
   private free = false;
-  /** The press being decided: a marquee while it drags, a chain start where it is released. */
+  /** The last pointer state seen, used when `pointerUp` arrives without coordinates. */
+  private lastPointer: { point: Point; alt: boolean; shift: boolean } = { point: { x: 0, y: 0 }, alt: false, shift: false };
+  /** The press being decided in select/rooms mode: a marquee while it drags. */
   private marquee: Marquee | null = null;
-  /** Where the last corner's press came from, raw: the very spot clicked again ends the chain. */
-  private lastCornerRaw: Point | null = null;
-  /** The press that is down began the chain under way: lost, it takes the chain's first corner with it. */
-  private pressBeganChain = false;
-  /**
-   * The chain under way goes on because a finger placed its corners, with no Shift held: a finger has no Escape to
-   * drop it by either, so what ends it without a word (another mode, another tool) keeps its walls, as it keeps a
-   * mouse's wall of two clicks.
-   */
-  private fingerChain = false;
   private readonly open: OpenShape;
-  /** What the buttons of a chain under way do: end it where it is, and take its last corner back. */
+  /** What the buttons of a line under way do: end it where it is, and take its last corner back. */
   private readonly openControls: OpenShapeControls = {
-    finish: () => this.tool.finishChain(),
-    back: () => this.tool.removeLastVertex(),
+    finish: () => this.applyGesture(this.gesture.finish(), this.free),
+    back: () => this.applyGesture(this.gesture.back(), this.free),
   };
 
   /** `onLightSelection` shows the selected lights on their markers; `lightPresets` are the lights of the map's collection. */
   constructor(
-    viewport: Viewport,
+    _viewport: Viewport,
     private readonly store: ViewAtlasStore,
     eventBus: EventEmitter,
     onLightSelection: (lightIds: string[]) => void,
     private readonly lightPresets: () => readonly LightPresetDefinition[],
   ) {
-    this.renderer = new WallRenderer(viewport, store);
+    this.renderer = new WallRenderer(_viewport, store);
     this.walls = new WallInteraction(store, this.renderer, onLightSelection);
     this.doors = new DoorPlacement(store, this.renderer, this.walls);
-    this.tool = new WallTool(eventBus);
-    this.drawing = new WallDrawingSession(store);
+    const initial = store.getState().lightingTool;
+    this.tool = new WallTool(eventBus, {
+      mode: initial.drawMode,
+      subMode: initial.mode,
+      lightPreset: initial.lightPreset,
+    });
     this.open = openShapeOf(store);
     this.listen(eventBus);
   }
@@ -107,65 +108,41 @@ export class WallEditor {
   pointerDown(point: Point, shift: boolean, ctrl: boolean, altHeld: boolean = false): boolean {
     if (!this.shown) return false;
     const alt = this.placesFreely(altHeld);
+    this.free = alt;
+    this.lastPointer = { point, alt, shift };
     if (this.doors.active) {
       this.doors.confirm();
       return true;
     }
     const settings = this.tool.getSettings();
-    // A chain under way takes every press, also on a wall or its end: that is where it joins them.
-    if (this.drawingChain && !ctrl) {
-      this.placeCorner(point, shift, alt);
-      return true;
-    }
-    if (shift && !ctrl && this.drawsChains) {
-      // Shift on a vertex continues from it; Shift on a wall line splits the wall there
-      const endpoint = this.vertexAt(point);
-      if (endpoint) {
-        this.startChainAt(endpoint);
-        return true;
-      }
-      const wallId = this.renderer.hitTestWalls(point.x, point.y);
-      if (wallId) {
-        this.split(wallId, point);
-        return true;
-      }
-    }
-    // Without Shift (or with Ctrl to multi-select), existing walls take the click
-    if ((!shift || ctrl) && this.walls.handlePointerDown(point.x, point.y, ctrl)) {
-      this.renderer.preview.clear();
-      return true;
-    }
     if (settings.subMode === 'place-light') {
       const emission = emissionOf(chosenLightPreset(this.lightPresets(), settings.lightPreset));
       this.store.getState().addObject('lights', { x: point.x, y: point.y, emission });
       return true;
     }
-    if (settings.mode === 'point-to-point' || settings.subMode === 'select') {
-      // A press away from walls places its corner at once (a finger has no release to wait for),
-      // and may still become a marquee: dragged past a click's reach it takes the walls it
-      // touches, and the corner it placed goes back. In the Select mode it selects alone.
-      this.marquee = { pressAt: point, addTo: ctrl, shift, free: alt, box: null };
-      if (settings.mode === 'point-to-point') {
-        // The chain's first corner lands on the grid like every later one (`placeCorner`).
-        const at = this.cornerAt(point, alt);
-        this.tool.addVertex(at.x, at.y, shift);
-        this.pressBeganChain = true;
-        this.lastCornerRaw = point;
+    if (settings.subMode === 'draw' && !ctrl) {
+      const at = this.drawPointer(point, alt, shift);
+      if (this.gesture.active) {
+        this.applyGesture(this.gesture.press(at), alt);
+        return true;
       }
+      this.walls.clearSelection();
+      this.applyGesture(this.gesture.begin(toGestureMode(settings.mode), at), alt);
       return true;
     }
-    const start = this.vertexAt(point) ?? point;
-    // A stroke on the floor lets go of the selection it starts beside, as a plain press there always did.
-    if (!ctrl && !shift) this.walls.clearSelection();
-    this.tool.startFreeform(start.x, start.y);
-    this.renderer.preview.startStroke(start.x, start.y);
+    if (this.walls.handlePointerDown(point.x, point.y, ctrl)) {
+      this.renderer.preview.clear();
+      return true;
+    }
+    this.marquee = { pressAt: point, addTo: ctrl, box: null };
     return true;
   }
 
-  pointerMove(point: Point, altHeld: boolean = false): void {
+  pointerMove(point: Point, altHeld: boolean = false, shiftHeld: boolean = false): void {
     if (!this.shown) return;
     const alt = this.placesFreely(altHeld);
     this.free = alt;
+    this.lastPointer = { point, alt, shift: shiftHeld };
     if (this.doors.active) {
       this.doors.move(point);
       return;
@@ -175,63 +152,48 @@ export class WallEditor {
       return;
     }
     if (this.marquee) this.moveMarquee(point);
-    if (!this.tool.isCurrentlyDrawing()) return;
-    if (this.tool.getSettings().mode === 'point-to-point') {
-      const end = alt ? null : this.wallEndNear(point);
-      // The preview shows where the corner will land: on the wall end close by, else on the grid.
-      const at = end ?? snapWallCorner(this.snapGrid, point, alt);
-      this.renderer.preview.moveCursor(at.x, at.y, end !== null);
-    } else {
-      this.tool.addFreeformPoint(point.x, point.y);
-      this.renderer.preview.addStrokePoint(point.x, point.y);
-    }
+    if (!this.gesture.active) return;
+    this.applyGesture(this.gesture.move(this.drawPointer(point, alt, shiftHeld)), alt);
   }
 
-  /** A wall end clicked in place starts a chain there, joined to it; pressed and dragged, it moved. */
+  /** Ends a drag, a marquee, or a drawing gesture. */
   pointerUp(): void {
     const marquee = this.marquee;
     this.marquee = null;
-    const clicked = this.walls.handlePointerUp();
+    this.walls.handlePointerUp();
     if (marquee) this.finishMarquee(marquee);
-    else if (clicked && this.drawsChains && !this.tool.isCurrentlyDrawing()) {
-      this.walls.clearSelection();
-      this.startChainAt(clicked);
-    }
-    this.pressBeganChain = false;
-    this.finishStroke();
+    if (!this.gesture.active) return;
+    const { point, alt, shift } = this.lastPointer;
+    const at = this.drawPointer(point, alt, shift);
+    this.applyGesture(this.gesture.move(at), alt);
+    this.applyGesture(this.gesture.release(at), alt);
   }
 
   /**
-   * The press is lost (a second finger, a touch the system took): a stroke drawn freehand goes and a held joint goes
-   * back. A chain placed corner by corner stays, but for one this very press began: its first corner goes with it.
+   * The press is lost (a second finger, a touch the system took): a stroke or dragged shape goes
+   * and a held joint goes back; a polyline placed click by click waits on with its corners.
    */
   pointerCancel(): void {
     this.walls.cancelDrag();
-    const began = this.pressBeganChain;
-    this.pressBeganChain = false;
-    this.lastCornerRaw = null;
-    if (!this.tool.isCurrentlyDrawing()) return;
-    if (this.tool.getSettings().mode !== 'freeform') {
-      if (began && this.tool.getCurrentChain().length === 1) this.tool.cancelDrawing();
-      return;
-    }
-    this.tool.cancelDrawing();
-    this.renderer.preview.clearStroke();
+    if (!this.gesture.active) return;
+    this.applyGesture(this.gesture.lose(), this.free);
   }
 
-  /** A double click ends the chain being drawn. */
+  /** A double click ends the polyline being drawn. */
   doubleClick(): void {
-    if (this.shown) this.tool.finishChain();
+    if (this.shown && this.gesture.active) this.applyGesture(this.gesture.finish(), this.free);
   }
 
   cursorAt(point: Point): string {
     if (!this.shown) return 'default';
-    if (this.doors.active || this.drawingChain) return 'crosshair';
+    if (this.doors.active || this.gesture.active) return 'crosshair';
+    const subMode = this.tool.getSettings().subMode;
+    if (subMode === 'draw' || subMode === 'place-light') return 'crosshair';
     if (this.renderer.hitTestVertices(point.x, point.y)) return 'grab';
     return this.renderer.hitTestWalls(point.x, point.y) ? 'pointer' : 'crosshair';
   }
 
-  /** A wall, a door or a wall's end lies at the point, or a door is being placed: a press there is the editor's in any mode of the tool. */
+  /** A wall, a door or a wall's end lies at the point, or a door is being placed: a press there is the editor's in rooms mode. */
   takesPress(point: Point): boolean {
     return this.shown && (this.doors.active || this.renderer.hitTestVertices(point.x, point.y) !== null || this.renderer.hitTestWalls(point.x, point.y) !== null);
   }
@@ -241,100 +203,122 @@ export class WallEditor {
     return this.shown && (this.walls.isDragging() || this.doors.active);
   }
 
-  /** The editor takes a press at the point before a light's marker beneath it: on a wall's handle, and anywhere while a chain is drawn or a door placed. */
+  /** The editor takes a press at the point before a light's marker beneath it: on a wall's handle, and anywhere while drawing or placing a door. */
   handleAt(point: Point): boolean {
-    return this.shown && (this.doors.active || this.drawingChain || this.renderer.hitTestVertices(point.x, point.y) !== null);
+    return this.shown && (this.doors.active || this.gesture.active || this.tool.getSettings().subMode === 'draw' || this.renderer.hitTestVertices(point.x, point.y) !== null);
   }
 
-  /** Escape: stop placing a door, drop a marquee being drawn, drop the chain being drawn, or clear the wall selection. */
+  /** Escape: stop placing a door, drop a marquee being drawn, drop the shape being drawn, or clear the wall selection. */
   handleEscape(): boolean {
     if (!this.shown) return false;
     if (this.doors.active) this.doors.cancel();
     else if (this.marquee) {
       this.marquee = null;
       this.renderer.setMarquee(null);
+    } else if (this.gesture.active) {
+      this.applyGesture(this.gesture.cancel(), false);
+    } else if (this.walls.hasSelection()) {
+      this.walls.clearSelection();
+    } else {
+      return false;
     }
-    else if (this.tool.isCurrentlyDrawing()) this.tool.cancelDrawing();
-    else if (this.walls.hasSelection()) this.walls.clearSelection();
-    else return false;
     return true;
   }
 
   handleDelete(): boolean {
-    if (!this.shown) return false;
+    if (!this.shown || !this.walls.hasSelection()) return false;
     this.walls.deleteSelected();
+    return true;
+  }
+
+  /** Backspace while placing a polyline removes its last placed corner. */
+  handleBackspace(): boolean {
+    if (!this.shown || !this.gesture.placingLine || this.gesture.corners < 2) return false;
+    this.applyGesture(this.gesture.back(), this.free);
+    return true;
+  }
+
+  /** Enter while placing a polyline finishes it. */
+  handleEnter(): boolean {
+    if (!this.shown || !this.gesture.placingLine) return false;
+    this.applyGesture(this.gesture.finish(), this.free);
     return true;
   }
 
   /** A chain half drawn on a scene must not follow the map switch. */
   cancelDrawing(): void {
+    if (this.gesture.active) this.applyGesture(this.gesture.cancel(), false);
     this.tool.cancelDrawing();
   }
 
-  /** The tool draws walls corner by corner. */
-  private get drawsChains(): boolean {
-    const { mode, subMode } = this.tool.getSettings();
-    return mode === 'point-to-point' && subMode === 'draw';
-  }
-
-  /** A chain of walls is being drawn corner by corner: a right-click ends it, as a double click does. */
+  /** A polyline of walls is being placed click by click: a right-click ends it, as a double click does. */
   get drawingChain(): boolean {
-    return this.drawsChains && this.tool.isCurrentlyDrawing();
+    return this.gesture.placingLine;
   }
 
-  /** Ends the chain being drawn, keeping what it has. */
+  /** Ends the polyline being drawn, keeping what it has. */
   finishChain(): void {
-    this.tool.finishChain();
+    if (this.gesture.active) this.applyGesture(this.gesture.finish(), this.free);
   }
 
-  /**
-   * The chain's next corner, on the wall end close by unless `free`. A click on its last corner ends the chain, and one
-   * that closes the chain on its first ends it. A finger's tap on the last corner ends the chain too: the second tap of a
-   * double tap, which a touch screen need not report as the double click that ends a chain for a mouse. Under a finger
-   * the chain goes on from corner to corner as it does with Shift, which a finger cannot hold.
-   */
+  private drawPointer(point: Point, free: boolean, constrain: boolean): DrawPointer {
+    const zoom = this.renderer.zoom;
+    return {
+      raw: point,
+      placed: this.cornerAt(point, free),
+      screen: { x: point.x * zoom, y: point.y * zoom },
+      zoom,
+      constrain,
+    };
+  }
 
-  private placeCorner(point: Point, shift: boolean, free: boolean): void {
-    const at = this.cornerAt(point, free);
-    const chain = this.tool.getCurrentChain();
-    const same = (other: Point | undefined): boolean => !!other && other.x === at.x && other.y === at.y;
-    const last = chain[chain.length - 1];
-    if (fingerReaches() && last && Math.hypot(point.x - last.x, point.y - last.y) <= wallEndReach(this.renderer.zoom)) {
-      this.tool.finishChain();
+  private applyGesture(result: DrawGestureResult, alt: boolean): void {
+    if (result.kind === 'none') return;
+    if (result.kind === 'live') {
+      const shape = this.gesture.shape;
+      const end = shape?.mode === 'line' ? shape.points[shape.points.length - 1] : undefined;
+      const joined = !alt && end !== undefined && this.wallEndNear(end) !== null;
+      this.renderer.preview.showShape(shape, joined);
+      this.tellOpen();
       return;
     }
-    // The very spot clicked again ends the chain with what it has, as a right-click does; a click
-    // near the last corner that its wall end pulls in adds nothing, and the chain goes on.
-    const raw = this.lastCornerRaw;
-    if (last && raw && point.x === raw.x && point.y === raw.y) {
-      this.finishChain();
-      this.lastCornerRaw = null;
-      return;
+    this.renderer.preview.clear();
+    this.tellOpen();
+    if (result.kind === 'finish' && result.made) {
+      this.commitShape(result.made, alt);
     }
-    if (same(last)) return;
-    if (!shift && fingerReaches()) this.fingerChain = true;
-    this.lastCornerRaw = point;
-    this.tool.addVertex(at.x, at.y, (shift || fingerReaches()) && !same(chain[0]));
   }
 
-  /** Starts a chain at a wall end; it continues the chain of the one wall ending there. */
-  private startChainAt(point: Point): void {
-    this.tool.continueFromEndpoint(point.x, point.y, chainEndingAt(point, levelObjects(this.store.getState()).walls));
+  private commitShape(made: MadeShape, alt: boolean): void {
+    const type = this.tool.getSettings().wallType;
+    const chainId = newId('chain');
+    const walls = this.shapeToWalls(made, type, chainId, alt);
+    if (walls.length === 0) return;
+    this.store.getState().editWalls([], walls);
   }
 
-  /** The corner a press that becomes a marquee placed going down goes back: the drag selects, it draws nothing. */
-  private takeBackPlacedCorner(): void {
-    if (!this.pressBeganChain) return;
-    this.pressBeganChain = false;
-    if (this.tool.getCurrentChain().length === 1) this.tool.cancelDrawing();
-    else this.tool.removeLastVertex();
+  private shapeToWalls(made: MadeShape, type: WallType, chainId: string, alt: boolean): WallInput[] {
+    if (made.mode === 'pen') {
+      const points = simplifyStroke(made.points, 5);
+      if (points.length < 2) return [];
+      const last = points[points.length - 1]!;
+      const end = !alt ? this.wallEndNear(last, points.slice(0, 1)) : null;
+      if (end) points[points.length - 1] = end;
+      return segmentsFromPoints(points, type, chainId, false);
+    }
+    if (made.mode === 'line') {
+      return segmentsFromPoints(made.points, type, chainId, made.closed);
+    }
+    if (made.points.length < 2) return [];
+    const [from, to] = [made.points[0]!, made.points[1]!];
+    const outline = made.mode === 'rectangle' ? rectanglePoints(from, to) : ellipsePoints(from, to);
+    return segmentsFromPoints(outline, type, chainId, false);
   }
 
   /** The pressed floor follows the pointer; past a click's reach, the press draws a marquee's box. */
   private moveMarquee(point: Point): void {
     const marquee = this.marquee!;
     if (!marquee.box && Math.hypot(point.x - marquee.pressAt.x, point.y - marquee.pressAt.y) < MARQUEE_THRESHOLD / this.renderer.zoom) return;
-    if (!marquee.box) this.takeBackPlacedCorner();
     marquee.box = {
       minX: Math.min(marquee.pressAt.x, point.x),
       maxX: Math.max(marquee.pressAt.x, point.x),
@@ -348,16 +332,7 @@ export class WallEditor {
   private finishMarquee(marquee: Marquee): void {
     this.renderer.setMarquee(null);
     if (!marquee.box) {
-      // Ctrl's press adds to a marquee and clears nothing: a click of it on the floor does neither.
-      if (marquee.addTo) return;
-      if (this.walls.hasSelection()) {
-        // The click lets go of the walls held, and takes back the corner it placed going down.
-        this.walls.clearSelection();
-        this.takeBackPlacedCorner();
-        return;
-      }
-      // The walls mode's corner was placed when the press went down; a Select mode's floor press
-      // selects nothing. A click on a wall end goes on from it instead (`pointerUp`).
+      if (!marquee.addTo && this.walls.hasSelection()) this.walls.clearSelection();
       return;
     }
     const walls = levelObjects(this.store.getState()).walls;
@@ -366,45 +341,20 @@ export class WallEditor {
       .filter((wall) => areaTouches(box, box, [[wall.p1, wall.p2]]))
       .map((wall) => wall.id);
     this.walls.setSelected(ids, marquee.addTo);
-    // The lights the box holds join the take: their markers show the selection, and a drag of one moves it.
     const lightIds = Object.entries(levelObjects(this.store.getState()).lights)
       .filter(([, light]) => light.x >= box.minX && light.x <= box.maxX && light.y >= box.minY && light.y <= box.maxY)
       .map(([lightId]) => lightId);
-    // A plain box replaces both takes (the walls' clearing the lights' own); Ctrl's adds to them.
     if (lightIds.length > 0) this.walls.selectLights(lightIds, marquee.addTo);
   }
 
-  /** Ends the stroke being drawn, on a wall end close to where it stopped (or its own start) unless Alt was held. */
-  private finishStroke(): void {
-    if (!this.tool.isCurrentlyDrawing() || this.tool.getSettings().mode !== 'freeform') return;
-    const stroke = this.tool.getCurrentChain();
-    const last = stroke[stroke.length - 1];
-    const end = last && !this.free ? this.wallEndNear(last, stroke.slice(0, 1)) : null;
-    if (end) this.tool.addFreeformPoint(end.x, end.y);
-    // A stroke's segments arrive together; one session makes them one undo step
-    this.drawing.start();
-    this.tool.finishFreeform();
-    this.drawing.finish();
-    this.renderer.preview.clearStroke();
-  }
-
-  /** Ends a drag, a door placement, a marquee and the chain or stroke being drawn. */
+  /** Ends a drag, a door placement, a marquee and the shape being drawn. */
   private stop(): void {
     this.marquee = null;
-    this.lastCornerRaw = null;
     this.renderer.setMarquee(null);
     this.walls.handlePointerUp();
     this.doors.cancel();
-    if (this.store.getState().activeTool === 'wall') {
-      // Only hidden (session view, the peek key): what was drawn so far is kept, as its one undo step.
-      this.finishStroke();
-      this.tool.finishChain();
-    } else {
-      this.leaveChain();
-      this.tool.cancelDrawing();
-    }
+    if (this.gesture.active) this.applyGesture(this.gesture.cancel(), false);
     this.renderer.preview.clear();
-    this.renderer.preview.clearStroke();
   }
 
   /** Whether a press lands where it is: the tool's Snap switch is off, or Alt turns it around. */
@@ -421,22 +371,9 @@ export class WallEditor {
     return wallSnapGrid(this.store.getState().grid);
   }
 
-  /** Where a chain's corner lands: freely where `free`, else on the wall end close by, else on the grid. */
+  /** Where a corner lands: freely where `free`, else on the wall end close by, else on the grid. */
   private cornerAt(point: Point, free: boolean): Point {
     return free ? point : this.wallEndNear(point) ?? snapWallCorner(this.snapGrid, point);
-  }
-
-  private vertexAt(point: Point): Point | null {
-    const hit = this.renderer.hitTestVertices(point.x, point.y);
-    return hit ? levelObjects(this.store.getState()).walls[hit.wallId]?.[hit.vertex] ?? null : null;
-  }
-
-  private split(wallId: string, at: Point): void {
-    const state = this.store.getState();
-    const wall = levelObjects(state).walls[wallId];
-    const halves = wall ? splitWall(wall, at) : null;
-    if (!halves) return;
-    state.editWalls([wallId], halves);
   }
 
   private listen(eventBus: EventEmitter): void {
@@ -445,60 +382,44 @@ export class WallEditor {
       this.cleanups.push(() => eventBus.off(event, handler));
     };
     on('wall-submode-changed', (subMode: WallToolSubMode) => {
-      this.leaveChain();
+      if (this.gesture.active) this.applyGesture(this.gesture.cancel(), false);
       this.tool.setSubMode(subMode);
     });
     on('wall-type-changed', (type: WallType) => this.tool.setWallType(type));
     on('wall-mode-changed', (mode: WallToolMode) => {
-      this.leaveChain();
+      if (this.gesture.active) this.applyGesture(this.gesture.cancel(), false);
       this.tool.setMode(mode);
     });
     on('lighting-preset-changed', (preset: string) => this.tool.setLightPreset(preset));
-    on('wall-chain-start', (point: Point) => {
-      this.fingerChain = false;
-      this.drawing.start();
-      this.renderer.preview.setAnchor(point);
-      this.tellOpen();
-    });
-    on('wall-segment-created', ({ p1, p2, type, chainId }: SegmentEvent) => {
-      this.drawing.add({ type, p1, p2, chainId, closed: true });
-      if (this.tool.isCurrentlyDrawing()) this.renderer.preview.setAnchor(p2);
-      this.tellOpen();
-    });
-    on('wall-segment-removed', (anchor: Point) => {
-      this.drawing.removeLast();
-      this.renderer.preview.setAnchor(anchor);
-      this.tellOpen();
-    });
-    on('wall-chain-finish', () => {
-      this.drawing.finish();
-      this.renderer.preview.clear();
-      this.tellOpen();
-    });
-    on('wall-drawing-cancelled', () => {
-      this.drawing.cancel();
-      this.renderer.preview.clear();
-      this.renderer.preview.clearStroke();
-      this.tellOpen();
-    });
   }
 
-  /** The tool or its mode is left with a chain under way: a finger's chain ends there and keeps its walls; a keyboard's is dropped by what follows. */
-  private leaveChain(): void {
-    if (this.fingerChain && this.drawingChain) this.tool.finishChain();
-  }
-
-  /** A chain that waits for its next corner is known to the buttons that end it and take a corner back. */
+  /** A polyline that waits for its next corner is known to the buttons that end it and take a corner back. */
   private tellOpen(): void {
-    if (this.drawingChain) this.open.show(this, this.openControls, { canFinish: true, canGoBack: this.tool.getCurrentChain().length > 1 });
+    if (this.gesture.placingLine) this.open.show(this, this.openControls, { canFinish: true, canGoBack: this.gesture.corners > 1 });
     else this.open.end(this);
   }
 
   destroy(): void {
     this.open.end(this);
-    this.drawing.finish();
+    if (this.gesture.active) this.gesture.cancel();
     for (const cleanup of this.cleanups) cleanup();
     this.renderer.destroy();
     this.walls.destroy();
   }
+}
+
+function segmentsFromPoints(points: readonly Point[], type: WallType, chainId: string, closed: boolean): WallInput[] {
+  const walls: WallInput[] = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p1 = points[i]!;
+    const p2 = points[i + 1]!;
+    if (p1.x === p2.x && p1.y === p2.y) continue;
+    walls.push({ type, p1, p2, chainId, closed: true });
+  }
+  if (closed && points.length >= 3) {
+    const p1 = points[points.length - 1]!;
+    const p2 = points[0]!;
+    if (p1.x !== p2.x || p1.y !== p2.y) walls.push({ type, p1, p2, chainId, closed: true });
+  }
+  return walls;
 }

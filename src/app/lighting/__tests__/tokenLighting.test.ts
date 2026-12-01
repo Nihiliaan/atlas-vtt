@@ -21,7 +21,7 @@ const darkvision = senseWithRole(dnd5e, 'darkvision').id;
 const tremorsense = senseWithRole(dnd5e, 'tremorsense').id;
 
 function form(overrides: Partial<VisionForm> = {}): VisionForm {
-  return { enabled: true, range: '', angle: '', senses: null, ...overrides };
+  return { enabled: true, range: '', angle: '', lightMultiplier: '', senses: null, ...overrides };
 }
 
 describe('visionFromForm', () => {
@@ -62,7 +62,7 @@ describe('visionFromForm', () => {
 
 describe('visionForm', () => {
   it('shows a token without vision as off, blank and without senses of its own', () => {
-    expect(visionForm(undefined, dnd5e)).toEqual({ enabled: false, range: '', angle: '', senses: null });
+    expect(visionForm(undefined, dnd5e)).toEqual({ enabled: false, range: '', angle: '', lightMultiplier: '', senses: null });
     expect(visionForm({ enabled: true, range: 30 }, dnd5e).senses).toBeNull();
   });
 
@@ -75,7 +75,7 @@ describe('visionForm', () => {
   it('shows the old darkvision and tremorsense numbers as the collection\'s senses of those kinds', () => {
     const old = { enabled: true, range: 120, darkvision: 60, tremorsense: 10, angle: 90 };
     expect(visionForm(old, dnd5e)).toEqual({
-      enabled: true, range: '120', angle: '90',
+      enabled: true, range: '120', angle: '90', lightMultiplier: '',
       senses: [{ id: darkvision, range: '60' }, { id: tremorsense, range: '10' }],
     });
     const generic = visionForm({ enabled: true, darkvision: 30 }, GENERIC_SENSES).senses;
@@ -132,18 +132,18 @@ describe('the carried light form', () => {
 
 describe('visionDefaultsFromForm', () => {
   it('reads sight range, angle and senses, without the on switch', () => {
-    const defaults = { range: '60', angle: '90', senses: [{ id: darkvision, range: '60' }] };
-    expect(visionDefaultsFromForm(defaults)).toEqual({ range: 60, angle: 90, senses: [{ id: darkvision, range: 60 }] });
+    const defaults = { range: '60', angle: '90', lightMultiplier: '200', senses: [{ id: darkvision, range: '60' }] };
+    expect(visionDefaultsFromForm(defaults)).toEqual({ range: 60, angle: 90, lightMultiplier: 2, senses: [{ id: darkvision, range: 60 }] });
   });
 
   it('is empty when every field is blank or unusable and no sense is listed', () => {
-    expect(visionDefaultsFromForm({ range: '', angle: '360', senses: [] })).toEqual({});
+    expect(visionDefaultsFromForm({ range: '', angle: '360', lightMultiplier: '', senses: [] })).toEqual({});
   });
 
   it('shows old default distances as senses and round-trips them as senses', () => {
     const shown = visionDefaultsForm({ range: 60, darkvision: 30, angle: 120 }, dnd5e);
-    expect(shown).toEqual({ range: '60', angle: '120', senses: [{ id: darkvision, range: '30' }] });
+    expect(shown).toEqual({ range: '60', angle: '120', lightMultiplier: '', senses: [{ id: darkvision, range: '30' }] });
     expect(visionDefaultsFromForm(shown)).toEqual({ range: 60, angle: 120, senses: [{ id: darkvision, range: 30 }] });
-    expect(visionDefaultsForm(undefined, dnd5e)).toEqual({ range: '', angle: '', senses: [] });
+    expect(visionDefaultsForm(undefined, dnd5e)).toEqual({ range: '', angle: '', lightMultiplier: '', senses: [] });
   });
 });

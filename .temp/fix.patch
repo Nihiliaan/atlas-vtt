@@ -1,0 +1,14 @@
+diff --git a/src/app/pixi/token-renderer/InteractionController.ts b/src/app/pixi/token-renderer/InteractionController.ts
+index 1e2df9cd6..2a51295d2 100644
+--- a/src/app/pixi/token-renderer/InteractionController.ts
++++ b/src/app/pixi/token-renderer/InteractionController.ts
+@@ -479,6 +483,9 @@ export class InteractionController implements ITokenInteractionController {
+   }
+ 
+   private onPointerUp = (e: FederatedPointerEvent): void => {
++    // Only the primary button's release ends the press or drag: a right-click mid-drag adds a
++    // waypoint (`DragRuler.addWaypoint`), and its release must not drop the tokens the same breath.
++    if (!isPrimaryPress(e)) return;
+     this.endDrag(this.viewport.toWorld(e.global), { x: e.clientX, y: e.clientY, doc: this.viewport.options?.events?.domElement?.ownerDocument });
+   };
+ 

@@ -22,7 +22,10 @@ import type { TokenPerception } from '../../vision/tokenPerception';
 import type { ArtFloors } from '../../levels/levelSurfaces';
 import { contextLost } from './engine/gpu';
 import { AttemptProgress } from './AttemptProgress';
+import { LIGHT_REACH } from '../../lighting/lightingConstants';
+import type { EngineLight } from './engine/types';
 import { LightingEngine } from './engine/LightingEngine';
+import type { SightFrameMode } from './engine/SceneSightLayers';
 import type { EngineScene, SceneFrame } from './engine/types';
 import type { BelowShown } from './engine/LightingEngine';
 import { ExploredMemory, type ExploredMemoryState } from './ExploredMemory';
@@ -56,6 +59,32 @@ export const LIGHTING_Z_INDEX = 90;
 const EXPLORED_STAMP_MS = 100;
 
 /** Whether the pointer holds tokens (`heldTokens`, noted for every drag). */
+function filterAndScaleLights(
+  lights: readonly EngineLight[],
+  sight: Sight,
+  multiplier: number,
+  viewBox: Box | null,
+): readonly EngineLight[] {
+  const scaled = multiplier === 1
+    ? lights
+    : lights.map((light) => (light.darkness ? light : {
+        ...light,
+        bright: light.bright * multiplier,
+        dim: light.dim * multiplier,
+        flame: light.flame * multiplier,
+      }));
+  if (sight.all || !viewBox) return scaled;
+  const circles = sight.regions.map((r) => ({ x: r.origin.x, y: r.origin.y, r: r.radius }));
+  return scaled.filter((light) => {
+    if (light.darkness || light.surface) return true;
+    const reach = light.dim * LIGHT_REACH + 200;
+    if (light.x + reach >= viewBox.minX && light.x - reach <= viewBox.maxX && light.y + reach >= viewBox.minY && light.y - reach <= viewBox.maxY) {
+      return true;
+    }
+    return circles.some((c) => Math.hypot(light.x - c.x, light.y - c.y) <= reach + c.r);
+  });
+}
+
 function dragging(state: Pick<ViewState, 'heldTokens'>): boolean {
   for (const _ in state.heldTokens) return true;
   return false;
@@ -133,6 +162,8 @@ export interface LightingRendererDeps {
   sightPolicies?: { gm?: SightPolicy; player?: SightPolicy };
   /** Traces a loading scene's light reaches and sight off the main thread (`SceneModelBuilder.prepare`); without it the reveal traces them. */
   prebuild?: (request: PrebuildRequest) => Promise<PrebuiltScene | null>;
+  /** Experimental 3D height-aware lighting & vision toggle; defaults to off when omitted. */
+  lighting3D?: { current: () => boolean; onChange: (listener: () => void) => () => void };
 }
 
 type SceneWithoutLook = Omit<EngineScene, keyof SceneLook | 'albedo'>;
@@ -189,13 +220,16 @@ export class LightingRenderer implements SceneLightingView {
   private readonly levelsBelow: LevelsBelow | null;
   private readonly unsubscribe: () => void;
   private readonly unsubscribeQuality: () => void;
+  private readonly unsubscribeLighting3D: () => void;
   private quality: LightingQuality;
+  private lighting3D: boolean;
   private readonly tick = (): void => this.run(() => this.animate());
 
   constructor(private readonly deps: LightingRendererDeps) {
     const { renderer } = deps.app;
     const policies = deps.sightPolicies;
-    this.model = new SceneModelBuilder({ clock: () => this.clock(), ...(policies && { policies }) });
+    this.lighting3D = deps.lighting3D?.current() ?? false;
+    this.model = new SceneModelBuilder({ clock: () => this.clock(), ...(policies && { policies }), lighting3D: () => this.lighting3D });
     this.spots = new SceneSpots(policies?.player);
     this.gmSpots = new SceneSpots(policies?.gm ?? GM_SIGHT_POLICY);
     this.quality = deps.quality?.current() ?? DEFAULT_LIGHTING_QUALITY;
@@ -237,6 +271,7 @@ export class LightingRenderer implements SceneLightingView {
     this.modeLayer = this.playerView;
     this.unsubscribe = deps.store.subscribe((state) => this.run(() => this.update(state)));
     this.unsubscribeQuality = deps.quality?.onChange(() => this.followQuality()) ?? ((): void => undefined);
+    this.unsubscribeLighting3D = deps.lighting3D?.onChange(() => this.followLighting3D()) ?? ((): void => undefined);
     deps.app.ticker.add(this.tick);
     this.run(() => this.update(deps.store.getState()));
   }
@@ -311,6 +346,18 @@ export class LightingRenderer implements SceneLightingView {
       this.engine.setQuality(quality);
       // The levels below are lit a tier lower than the view: built anew at the new one.
       this.levelsBelow?.reset(true);
+      this.update(this.deps.store.getState());
+    });
+    requestRender(this.deps.app);
+  }
+
+  /** The 3D height lighting experimental switch changed: rebuild the scene model and engine state. */
+  private followLighting3D(): void {
+    const next = this.deps.lighting3D?.current() ?? false;
+    if (next === this.lighting3D) return;
+    this.lighting3D = next;
+    this.run(() => {
+      this.model.reset();
       this.update(this.deps.store.getState());
     });
     requestRender(this.deps.app);
@@ -433,14 +480,33 @@ export class LightingRenderer implements SceneLightingView {
     const gmSight = model.gmSight ?? model.sight;
     // Both pictures always show the same tokens (`GM_SIGHT_POLICY`), so the same sight gives the same footprints.
     const gmSpots = gmSight === model.sight ? spots : this.gmSpots.update(model, state, this.deps.measurement, this.deps.rules, gmSight);
-    // The GM's preview of one token's perspective: a sight of its own, the players' aggregate untouched.
+    // Single-view on-demand sight rendering: render only the currently active view's sight
+    // (solo token vs multi-token GM/player), and re-render when switching modes.
     const wasSolo = this.soloId;
     this.soloId = this.soloIdOf(state);
     this.solo = this.soloId === null ? null : this.soloOf(state, gmSight);
     this.albedo = this.deps.albedo();
-    const soloScene = this.solo === null || this.solo === gmSight ? {} : { soloSight: this.solo, soloSpots: this.soloSpots.update(model, state, this.deps.measurement, this.deps.rules, this.solo) };
-    this.engine.update({ ...base, albedo: this.albedo, spots: gmSpots, ...(gmSight !== model.sight && { playerSight: model.sight, playerSpots: spots }), ...soloScene, ...sceneLook(state.lighting) });
-    if (wasSolo !== this.soloId && !this.playerView.visible) this.engine.setMode(this.soloId !== null ? 'solo' : 'gm');
+    const activeMode: SightFrameMode = this.soloId !== null && this.solo !== null && this.solo !== gmSight
+      ? 'solo'
+      : state.isGMView === false ? 'player' : 'gm';
+    const activeSight = activeMode === 'solo' ? this.solo! : activeMode === 'player' ? model.sight : gmSight;
+    const activeSpots = activeMode === 'solo'
+      ? this.soloSpots.update(model, state, this.deps.measurement, this.deps.rules, activeSight)
+      : activeMode === 'player' ? spots : gmSpots;
+    const activeMult = activeMode === 'gm'
+      ? 1
+      : activeSight.regions.reduce((best, r) => (r.lightMultiplier && r.lightMultiplier > best ? r.lightMultiplier : best), 1);
+    const viewBox = animationView(this.deps.viewport, this.deps.app.renderer.screen);
+    const viewLights = filterAndScaleLights(base.lights, activeSight, activeMult, !this.playerView.visible ? viewBox : null);
+    const playerScene = this.playerView.visible && gmSight !== model.sight && activeMode !== 'player'
+      ? { playerSight: model.sight, playerSpots: spots }
+      : {};
+    this.engine.update({ ...base, lights: viewLights, albedo: this.albedo, sight: activeSight, spots: activeSpots, ...playerScene, ...sceneLook(state.lighting), lighting3D: this.lighting3D });
+    if (!this.playerView.visible) {
+      this.engine.setMode(activeMode === 'solo' ? 'solo' : 'gm');
+    } else if (wasSolo !== this.soloId) {
+      this.engine.setMode(activeMode === 'solo' ? 'solo' : 'gm');
+    }
     this.levelsBelow?.update(state, bounds, { sight: model.sight, gmSight });
     if (this.levelsBelow?.failed()) this.engine.fail(new Error('The lighting of a level below stopped'));
     requestRender(this.deps.app);
@@ -497,7 +563,7 @@ export class LightingRenderer implements SceneLightingView {
   }
 
   /** A model built anew: its sight and reaches are the view's, and what the tokens now see is recorded. */
-  private takeModel({ walls, lights, reaches, sight, gmSight = sight, explored, zones, ambient }: SceneModel, state: LightingState, bounds: MapBounds): SceneWithoutLook {
+  private takeModel({ walls, lights, reaches, sight, gmSight = sight, explored, zones, ambient, terrain }: SceneModel, state: LightingState, bounds: MapBounds): SceneWithoutLook {
     this.reaches = reaches;
     this.sight = sight;
     this.zones = ambient.zones ?? [];
@@ -505,7 +571,17 @@ export class LightingRenderer implements SceneLightingView {
     // A drag records what its tokens see at most every `EXPLORED_STAMP_MS` (every change, with `paceStamps`); any other change at once.
     if (explored) this.memory.record(explored, dragging(state) || this.deps.paceStamps ? this.clock() : undefined);
     const cellSize = state.grid?.size ?? DEFAULT_CELL_SIZE;
-    return { bounds, walls, lights, sight: gmSight, sightRadius: cellSize * 0.5, cellSize, zones };
+    return {
+      bounds,
+      walls,
+      lights,
+      sight: gmSight,
+      sightRadius: cellSize * 0.5,
+      cellSize,
+      zones,
+      ...(terrain && { terrain }),
+      ...(state.grid && { grid: state.grid as never }),
+    };
   }
 
   /**
@@ -547,6 +623,7 @@ export class LightingRenderer implements SceneLightingView {
   }
 
   private animate(): void {
+    if (typeof document !== 'undefined' && document.hidden) return;
     this.attempt.settle();
     this.followAlbedo();
     // The display frame's time, which every animation of the map shares, so their frames share renders.
@@ -567,6 +644,7 @@ export class LightingRenderer implements SceneLightingView {
     this.stopped = true;
     this.unsubscribe();
     this.unsubscribeQuality();
+    this.unsubscribeLighting3D();
     this.deps.app.ticker.remove(this.tick);
     this.deps.app.renderer.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.attempt.end();

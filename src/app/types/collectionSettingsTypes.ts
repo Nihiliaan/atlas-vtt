@@ -17,6 +17,7 @@ import type { LightPresetDefinition } from './lightPresetTypes';
 import type { TokenVisionDefaults } from './lightingTypes';
 import type { SenseDefinition } from './senseTypes';
 import type { StatblockRole, StatblockRoleFolders } from '../statblocks/model/roleTypes';
+import type { TerrainTypeDefinition } from './terrainTypes';
 import type { AnyWidget } from './widgetTypes';
 import type { WidgetIcon } from './widgetIcons';
 
@@ -89,6 +90,8 @@ export interface CollectionGridDefaults {
   /** How a measured cone ends. Unset means `round` (`DEFAULT_CONE_END`), as cones were always drawn. */
   coneEnd?: ConeEnd;
 }
+
+export type { TerrainTypeDefinition } from './terrainTypes';
 
 export interface CollectionSettings {
   defaultWidgets?: Record<string, boolean>;
@@ -170,6 +173,8 @@ export interface CollectionSettings {
   party?: PartyMember[];
   /** Vault path of the picture an enemy added by name starts with. Read with `collectionEnemyImage`. */
   enemyImagePath?: string | undefined;
+  /** Custom terrain types for the collection; unset uses `BUILT_IN_TERRAIN_TYPES`. */
+  terrainTypes?: TerrainTypeDefinition[] | undefined;
 }
 
 /** A player at the table: in the initiative tracker without a token, with the number they rolled themselves. */

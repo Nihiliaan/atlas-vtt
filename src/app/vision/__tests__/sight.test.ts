@@ -36,7 +36,7 @@ describe('sightSources', () => {
       b: token('b', 0, 0, { enabled: false }),
       c: token('c', 0, 0),
     }, scale, bounds);
-    expect(sources).toEqual([{ tokenId: 'a', origin: { x: 10, y: 20 }, range: 420, senses: [{ definition: generic('darkvision'), range: 840 }] }]);
+    expect(sources).toEqual([{ tokenId: 'a', origin: { x: 10, y: 20 }, elevation: 5, range: 420, senses: [{ definition: generic('darkvision'), range: 840 }] }]);
   });
 
   it('gives tokens without a range sight across the whole map', () => {
@@ -67,7 +67,7 @@ describe('sightSources', () => {
   it('gives a token whose way of perceiving is not known yet no sight and no senses, and keeps it a source', () => {
     const rules = { definitions: GENERIC_SENSES, conditions: [], visionOf: (): { senses: { id: string; range: number }[]; pending: boolean } => ({ senses: [{ id: 'darkvision', range: 60 }], pending: true }) };
     const sources = sightSources({ a: token('a', 10, 20, { enabled: true }) }, scale, bounds, rules);
-    expect(sources).toEqual([{ tokenId: 'a', origin: { x: 10, y: 20 }, range: 0, senses: [] }]);
+    expect(sources).toEqual([{ tokenId: 'a', origin: { x: 10, y: 20 }, elevation: 5, range: 0, senses: [] }]);
     const sight = computeSight(sources, []);
     expect(sight).toEqual({ all: false, regions: [] });
     expect(perceive({ x: 12, y: 20 }, sight, 'bright')).toBe('unseen');

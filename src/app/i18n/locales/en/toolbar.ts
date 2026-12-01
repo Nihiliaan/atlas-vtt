@@ -9,6 +9,7 @@ export const toolbar = {
   'toolbar.cone': 'Cone',
   'toolbar.fogEraser': 'Fog Eraser',
   'toolbar.fogTool': 'Fog Tool',
+  'toolbar.terrainTool': 'Terrain Tool',
   'toolbar.lighting': 'Lighting',
   'toolbar.laser': 'Laser Pointer',
   'toolbar.lassoSelection': 'Lasso Selection',

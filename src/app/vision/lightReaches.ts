@@ -1,3 +1,4 @@
+import type { Point } from '../types/visionTypes';
 import type { WallSegment } from '../types/wallTypes';
 import { areaLightReach, kindOf, lightReach, type LightReach } from './sight';
 import { sameCone } from './visionCone';
@@ -41,6 +42,7 @@ export class LightReaches {
   private entries = new Map<string, Entry>();
   private sampling: AreaSampling = DEFAULT_SAMPLING;
   private reflection: ReflectionSampling | null = null;
+  private groundAt: ((p: Point) => number) | undefined = undefined;
   /** The walls of the last sync. */
   private walls: readonly WallSegment[] | null = null;
   /**
@@ -54,12 +56,19 @@ export class LightReaches {
    * lights' reflections are (`reflectionParts`; without it they have none); another one retraces
    * them.
    */
-  sync(lights: readonly EngineLight[], walls: readonly WallSegment[], sampling: AreaSampling = DEFAULT_SAMPLING, reflection: ReflectionSampling | null = null): LightReach[] {
+  sync(
+    lights: readonly EngineLight[],
+    walls: readonly WallSegment[],
+    sampling: AreaSampling = DEFAULT_SAMPLING,
+    reflection: ReflectionSampling | null = null,
+    groundAt?: (p: Point) => number,
+  ): LightReach[] {
     if (walls !== this.walls) this.switchWalls(walls);
     const resampled = sampling.spacing !== this.sampling.spacing || sampling.clearance !== this.sampling.clearance;
-    const reflectionChanged = !sameReflection(reflection, this.reflection);
+    const reflectionChanged = !sameReflection(reflection, this.reflection) || groundAt !== this.groundAt;
     this.sampling = sampling;
     this.reflection = reflection;
+    this.groundAt = groundAt;
     const next = new Map<string, Entry>();
     for (const light of lights) {
       const { key, x, y, bright, dim, surface } = light;
@@ -73,7 +82,7 @@ export class LightReaches {
       else {
         const { origin, polygon, parts } = cached.reach;
         const kept: LightReach = { origin, dim, polygon, ...(parts && { parts }), bright, ...kindOf(light) };
-        next.set(key, { ...cached, reach: reflects ? { ...kept, reflection: reflectionParts(kept, walls, this.reflection!) } : kept, reflected: reflects });
+        next.set(key, { ...cached, reach: reflects ? { ...kept, reflection: reflectionParts(kept, walls, this.reflection!, this.groundAt) } : kept, reflected: reflects });
       }
     }
     this.entries = next;
@@ -118,15 +127,21 @@ export class LightReaches {
   }
 
   private trace(light: EngineLight, walls: readonly WallSegment[], reflects: boolean): LightReach {
-    return traceReach(light, walls, this.sampling, reflects ? this.reflection : null);
+    return traceReach(light, walls, this.sampling, reflects ? this.reflection : null, this.groundAt);
   }
 }
 
 /** Where `light` reaches past `walls`, with its reflection where `reflection` says how it is sampled. */
-export function traceReach(light: EngineLight, walls: readonly WallSegment[], sampling: AreaSampling, reflection: ReflectionSampling | null): LightReach {
+export function traceReach(
+  light: EngineLight,
+  walls: readonly WallSegment[],
+  sampling: AreaSampling,
+  reflection: ReflectionSampling | null,
+  groundAt?: (p: Point) => number,
+): LightReach {
   const { x, y, bright, dim, surface } = light;
   const reach = surface ? areaLightReach({ x, y }, surface, dim, walls, sampling, bright, light) : lightReach({ x, y }, dim, walls, bright, light);
-  return reflection ? withReflection(reach, reflectionParts(reach, walls, reflection)) : reach;
+  return reflection ? withReflection(reach, reflectionParts(reach, walls, reflection, groundAt)) : reach;
 }
 
 /** `reach` with where its lit floor gives light back. */
@@ -144,5 +159,5 @@ function sameSurface(a: EngineLight['surface'], b: EngineLight['surface']): bool
 }
 
 function sameKind(reach: LightReach, light: EngineLight): boolean {
-  return !!reach.darkness === !!light.darkness && (reach.priority ?? 0) === (light.priority ?? 0);
+  return !!reach.darkness === !!light.darkness && (reach.priority ?? 0) === (light.priority ?? 0) && (reach.elevation ?? 0) === (light.elevation ?? 0);
 }

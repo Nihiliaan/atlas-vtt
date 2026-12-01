@@ -91,4 +91,43 @@ describe('the lighting scene model on its own', () => {
     await expect(import('../../../../tests/oracles/sceneModelBaseline/sceneModel')).rejects.toThrow();
     expect(loaded).toEqual(['pixi.js']);
   });
+
+  it('keeps the same terrain index reference when only a token moves', () => {
+    const builder = new SceneModelBuilder();
+    const withTerrain: SceneState = {
+      ...state,
+      objects: {
+        ...state.objects,
+        terrain: { c1: { id: 'c1', kind: 'terrain', col: 1, row: 1, elevation: 10 } },
+      },
+    };
+    const first = builder.update(withTerrain, BOUNDS, measurement).model;
+    const scout = withTerrain.objects.tokens.scout!;
+    const moved: SceneState = {
+      ...withTerrain,
+      objects: { ...withTerrain.objects, tokens: { scout: { ...scout, x: 160 } } },
+    };
+    const second = builder.update(moved, BOUNDS, measurement).model;
+    expect(second.terrain).toBeDefined();
+    expect(second.terrain).toBe(first.terrain);
+  });
+
+  it('omits 3D terrain and finite-wall data when lighting3D is disabled', () => {
+    const builder = new SceneModelBuilder({ lighting3D: () => false });
+    const with3D: SceneState = {
+      ...state,
+      objects: {
+        ...state.objects,
+        walls: {
+          ...state.objects.walls,
+          gap: { id: 'gap', kind: 'wall', type: 'solid', p1: { x: 100, y: 100 }, p2: { x: 200, y: 100 }, bottomElevation: 1 },
+        },
+        terrain: { c1: { id: 'c1', kind: 'terrain', col: 1, row: 1, elevation: 10 } },
+      },
+    };
+    const model = builder.update(with3D, BOUNDS, measurement).model;
+    expect(model.terrain).toBeUndefined();
+    expect(model.finiteWalls).toBeUndefined();
+    expect(model.sight.finiteWalls).toBeUndefined();
+  });
 });

@@ -5,6 +5,7 @@ import type { SideId } from './types/initiativeRulesTypes';
 import type { LightEmission, TokenVision } from './types/lightingTypes';
 import type { MeasureGrant } from './measure/measureTypes';
 import type { OnOneLevel } from './types/sceneLevelTypes';
+import type { TokenMovementProfile } from './terrain/tokenMovementProfile';
 
 /**
  * Note pin object that links to an Obsidian note
@@ -47,6 +48,23 @@ export interface BaseToken extends OnOneLevel {
    * pit. Unset stands on the floor. Read with `tokenHeight`; `undefined` clears it when patched.
    */
   elevation?: number | undefined;
+  /**
+   * Explicit ground-contact state. When true, the token moves on the terrain surface and follows
+   * terrain elevation; when false, the token is off-ground (flying/climbing/hovering/burrowing).
+   * Unset falls back to `tokenHeight(token) === 0` for legacy tokens.
+   */
+  onGround?: boolean | undefined;
+  /** Standing stature (body height) in game units used to derive eye elevation; unset uses size default. */
+  stature?: number | undefined;
+  /** Explicit absolute eye elevation in game units; when set, overrides preset/formula calculation. */
+  eyeHeight?: number | undefined;
+  /** Per-token eye-height posture preset ('standing' | 'crouching' | 'prone'). */
+  eyeHeightPreset?: 'standing' | 'crouching' | 'prone' | undefined;
+  /**
+   * Per-token movement cost calculator profile (e.g. Snowshoes, Ice Skates, Feather Step).
+   * Unset uses the collection's global default movement cost rules.
+   */
+  movementProfile?: TokenMovementProfile | undefined;
   /**
    * How far the token moves in one move, in game units, set by hand. Unset follows its statblock;
    * read with `tokenSpeed`. `undefined` clears it when patched.
@@ -264,6 +282,7 @@ export type ToolMode =
   | 'dice'
   | 'laser-pointer'
   | 'draw'
-  | 'audio';
+  | 'audio'
+  | 'terrain';
 
  

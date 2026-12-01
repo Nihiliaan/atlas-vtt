@@ -54,9 +54,7 @@ function useModeTools(mode: WallToolSubMode, locked: string | null): React.React
   }, [bucketOn, roomTool.shape, setRoomTool])
 
   if (mode === 'draw') return [
-    <ChoiceButtons key="draw" kind="choice" locked={locked} choices={DRAW_MODES} value={drawMode} onChange={(value) => setLightingTool({ drawMode: value })} />,
-    // The shapes joined the drawing ways: chosen, they bring their own bar, for they draw nothing but walls.
-    ...(drawMode === 'shape' ? [<ChoiceButtons key="shape" kind="choice" locked={locked} choices={ROOM_SHAPES} value={roomTool.shape} onChange={(shape) => setRoomTool({ shape })} />] : []),
+    <ChoiceButtons key="draw" kind="choice" locked={locked} choices={DRAW_MODES} value={drawMode === 'shape' ? 'rectangle' : drawMode} onChange={(value) => setLightingTool({ drawMode: value })} />,
   ]
   if (mode === 'rooms') return [
     <ChoiceButtons key="action" kind="choice" locked={locked} choices={ROOM_ACTIONS} value={roomTool.action} onChange={(action) => setRoomTool({ action })} />,
@@ -98,14 +96,16 @@ function SnapSwitch({ mode, locked }: { mode: WallToolSubMode; locked: string | 
  * and while the toolbar is arranged.
  */
 export function LightingToolBar(): React.ReactElement {
-  const shown = useAtlasStore((state) => shownTool(state) === 'wall' && !state.isPlayerView
+  const shown = useAtlasStore((state) => (shownTool(state) === 'wall' || shownTool(state) === 'terrain') && !state.isPlayerView
     && !state.isToolbarEditing && !state.isMapLoading)
   return <ToolOptionsBars shown={shown}><LightingBars /></ToolOptionsBars>
 }
 
 function LightingBars(): React.ReactElement {
+  const active = useAtlasStore((state) => shownTool(state) === 'wall')
   const mode = useAtlasStore((state) => state.lightingTool.mode)
   const setLightingTool = useAtlasStore((state) => state.setLightingTool)
+  const setActiveTool = useAtlasStore((state) => state.setActiveTool)
   const unavailable = useUnavailableModes()
   const locked = useLockedReason()
   const tools = useModeTools(mode, locked)
@@ -115,7 +115,7 @@ function LightingBars(): React.ReactElement {
   return (
     <TooltipProvider delayDuration={300}>
       <div role="toolbar" aria-label={t('toolbar.lightingModes')} className="atlas-tool-bar atlas-tool-bar--modes">
-        <ChoiceButtons kind="mode" locked={locked} choices={LIGHTING_MODES} value={mode} unavailable={unavailable} onChange={(value) => setLightingTool({ mode: value })} />
+        <ChoiceButtons kind="mode" locked={locked} choices={LIGHTING_MODES} value={active ? mode : ('' as typeof mode)} unavailable={unavailable} onChange={(value) => { setActiveTool('wall'); setLightingTool({ mode: value }) }} />
         {/* After the modes, where no change of mode moves it. */}
         <GroupBreak />
         <SnapSwitch mode={mode} locked={locked} />

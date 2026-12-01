@@ -30,6 +30,16 @@ export interface WallSegment extends OnLevels {
    * two. A solid wall stops them as ever. With `blocks`, it is limited for that thing alone.
    */
   limited?: boolean | undefined;
+  /** Optional wall height in game units (1ft precision) for 3D terrain & token-height lighting. */
+  height?: number | undefined;
+  /** Whether this wall blocks token movement (default true; false for terrain cliff/ledge walls). */
+  blocksMovement?: boolean | undefined;
+  /** Bottom elevation of the wall in game units (e.g. lower terrain side). */
+  bottomElevation?: number | undefined;
+  /** Top elevation of the wall in game units (e.g. higher terrain side). */
+  topElevation?: number | undefined;
+  /** True when auto-generated/maintained from a terrain elevation jump. */
+  autoTerrain?: boolean | undefined;
   chainId?: string;               // Groups segments from same draw action
   /**
    * On a wall the rooms mode made: the side, looking from `p1` to `p2`, a room's floor lies on; rock

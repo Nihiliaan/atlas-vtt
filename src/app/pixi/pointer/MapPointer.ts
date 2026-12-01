@@ -103,6 +103,7 @@ export class MapPointer {
     const { activeTool } = this.host.store.getState();
     if (activeTool === 'wall') this.layers.walls?.doubleClick();
     else if (activeTool === 'stairs') this.layers.stairs?.doubleClick();
+    else if (activeTool === 'terrain') this.layers.terrain?.doubleClick();
   }
 
   /** The pointer left the canvas: nothing on the map is hovered, or its note or statblock preview would open on every later Cmd/Ctrl press. */

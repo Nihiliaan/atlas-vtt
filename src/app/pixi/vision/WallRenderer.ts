@@ -100,13 +100,36 @@ export class WallRenderer {
     this.marqueeGraphics.stroke({ color: this.accentColor, width: 1 / this.zoom, alpha: 0.9 });
   }
 
+  private isCoveredAutoTerrain(wall: WallSegment, allWalls: readonly WallSegment[]): boolean {
+    if (!wall.autoTerrain) return false;
+    const eps = 2;
+    const wMinX = Math.min(wall.p1.x, wall.p2.x) - eps;
+    const wMaxX = Math.max(wall.p1.x, wall.p2.x) + eps;
+    const wMinY = Math.min(wall.p1.y, wall.p2.y) - eps;
+    const wMaxY = Math.max(wall.p1.y, wall.p2.y) + eps;
+    for (const other of allWalls) {
+      if (other.autoTerrain) continue;
+      if (
+        this.pointToSegmentDist(wall.p1.x, wall.p1.y, other.p1.x, other.p1.y, other.p2.x, other.p2.y) <= eps
+        && this.pointToSegmentDist(wall.p2.x, wall.p2.y, other.p1.x, other.p1.y, other.p2.x, other.p2.y) <= eps
+        && Math.min(other.p1.x, other.p2.x) <= wMaxX && Math.max(other.p1.x, other.p2.x) >= wMinX
+        && Math.min(other.p1.y, other.p2.y) <= wMaxY && Math.max(other.p1.y, other.p2.y) >= wMinY
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private redraw(state: ViewAtlasState): void {
     this.accentColor = cssColorToHexNumber(
       getComputedStyle(activeDocument.body).getPropertyValue('--interactive-accent').trim() || '#7f6df2'
     );
     this.wallGraphics.clear();
     this.handleGraphics.clear();
-    for (const wall of wallList(levelObjects(state).walls)) {
+    const walls = wallList(levelObjects(state).walls);
+    for (const wall of walls) {
+      if (this.isCoveredAutoTerrain(wall, walls)) continue;
       this.drawWall(wall);
     }
     this.kinds.set(this.kindWalls(state));
@@ -127,9 +150,13 @@ export class WallRenderer {
         break;
 
       case 'solid':
-        g.moveTo(wall.p1.x, wall.p1.y);
-        g.lineTo(wall.p2.x, wall.p2.y);
-        g.stroke({ width: 3, color, alpha: 1 });
+        if (wall.blocksMovement === false || wall.autoTerrain) {
+          drawDashedLine(g, wall.p1.x, wall.p1.y, wall.p2.x, wall.p2.y, color, 2.5, 6, 4);
+        } else {
+          g.moveTo(wall.p1.x, wall.p1.y);
+          g.lineTo(wall.p2.x, wall.p2.y);
+          g.stroke({ width: 3, color, alpha: 1 });
+        }
         break;
 
       case 'door': {
@@ -159,19 +186,22 @@ export class WallRenderer {
       this.drawDirectionArrow(g, wall, isSelected ? accentColor : 0xffffcc);
     }
 
-    // Draw vertex handles
-    const h = this.handleGraphics;
-    const handleColor = isSelected ? accentColor : 0xffffff;
-    h.circle(wall.p1.x, wall.p1.y, VERTEX_HANDLE_RADIUS);
-    h.fill({ color: handleColor, alpha: 0.8 });
-    h.stroke({ width: 1, color: baseColor });
+    // Draw vertex handles (autoTerrain walls are fixed to terrain edges and not draggable)
+    if (!wall.autoTerrain) {
+      const h = this.handleGraphics;
+      const handleColor = isSelected ? accentColor : 0xffffff;
+      h.circle(wall.p1.x, wall.p1.y, VERTEX_HANDLE_RADIUS);
+      h.fill({ color: handleColor, alpha: 0.8 });
+      h.stroke({ width: 1, color: baseColor });
 
-    h.circle(wall.p2.x, wall.p2.y, VERTEX_HANDLE_RADIUS);
-    h.fill({ color: handleColor, alpha: 0.8 });
-    h.stroke({ width: 1, color: baseColor });
+      h.circle(wall.p2.x, wall.p2.y, VERTEX_HANDLE_RADIUS);
+      h.fill({ color: handleColor, alpha: 0.8 });
+      h.stroke({ width: 1, color: baseColor });
+    }
   }
 
   private getWallColor(wall: WallSegment): number {
+    if (wall.blocksMovement === false || wall.autoTerrain) return 0x14b8a6;
     switch (wall.type) {
       case 'solid': return 0xaaaaaa;
       case 'door': return 0x44aaff;
@@ -239,7 +269,9 @@ export class WallRenderer {
   /** Hit-test walls at a world coordinate. Returns wall id or null. */
   hitTestWalls(worldX: number, worldY: number): string | null {
     const pick = this.reached.begin(this.reach(HIT_TOLERANCE), false);
-    for (const wall of wallList(levelObjects(this.store.getState()).walls)) {
+    const walls = wallList(levelObjects(this.store.getState()).walls);
+    for (const wall of walls) {
+      if (this.isCoveredAutoTerrain(wall, walls)) continue;
       const distance = this.pointToSegmentDist(worldX, worldY, wall.p1.x, wall.p1.y, wall.p2.x, wall.p2.y);
       if (pick.offer(wall.id, distance) && pick.over) break;
     }
@@ -254,6 +286,7 @@ export class WallRenderer {
     let vertex: 'p1' | 'p2' = 'p1';
 
     for (const wall of wallList(walls)) {
+      if (wall.autoTerrain) continue;
       if (pick.offer(wall.id, (worldX - wall.p1.x) ** 2 + (worldY - wall.p1.y) ** 2)) vertex = 'p1';
       if (!pick.over && pick.offer(wall.id, (worldX - wall.p2.x) ** 2 + (worldY - wall.p2.y) ** 2)) vertex = 'p2';
       if (pick.over) break;

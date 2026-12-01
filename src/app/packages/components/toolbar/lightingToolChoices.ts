@@ -1,4 +1,4 @@
-import { ArrowDownToDot, BrickWall, Brush, DoorOpen, Droplets, Eye, EyeOff, Flame, FlameKindling, Footprints, House, Lamp, Lasso, Lightbulb, Moon, MousePointer2, PaintBucket, PenTool, Pencil, Pickaxe, Shapes, Sparkles, Square, SunMoon } from "lucide-react"
+import { ArrowDownToDot, BrickWall, Brush, Circle, DoorOpen, Droplets, Eye, EyeOff, Flame, FlameKindling, Footprints, House, Lamp, Lasso, Lightbulb, Moon, MousePointer2, PaintBucket, PenTool, Pencil, Pickaxe, Slash, Sparkles, Square, SunMoon } from "lucide-react"
 import { t } from "../../../i18n"
 import type { ExploredEditMode } from "../../../lighting/exploredEdits"
 import type { WallToolMode, WallToolSubMode } from "../../../lighting/lightingTool"
@@ -35,9 +35,10 @@ export function lightChoices(presets: readonly LightPresetDefinition[]): ToolCho
 }
 
 export const DRAW_MODES: readonly ToolChoice<WallToolMode>[] = [
-  { value: 'point-to-point', icon: MousePointer2, label: t('toolbar.pointToPoint') },
-  { value: 'freeform', icon: Pencil, label: t('toolbar.freehand') },
-  { value: 'shape', icon: Shapes, label: t('toolbar.shapeWalls'), tip: t('toolbar.shapeWallsTip') },
+  { value: 'point-to-point', icon: Slash, label: t('draw.mode.line'), tip: t('draw.mode.lineTip') },
+  { value: 'freeform', icon: Pencil, label: t('draw.mode.pen') },
+  { value: 'rectangle', icon: Square, label: t('draw.mode.rectangle') },
+  { value: 'ellipse', icon: Circle, label: t('draw.mode.ellipse') },
 ]
 
 export const ROOM_ACTIONS: readonly ToolChoice<RoomToolOptions['action']>[] = [

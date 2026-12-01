@@ -58,7 +58,7 @@ function compositeMode(mode: SightFrameMode): LightingMode {
 export class LightingEngine {
   readonly layer = new Container({ label: 'lighting' });
   private readonly boundsRect = new Graphics();
-  private readonly sightLayers = new SceneSightLayers();
+  private readonly sightLayers: SceneSightLayers;
   private world: EngineWorld | null = null;
   private composite: CompositeFilter | null = null;
   /** What the composite has bound of the world (`EngineWorld.binding`). */
@@ -94,6 +94,7 @@ export class LightingEngine {
   private readonly paced: boolean;
 
   constructor(private readonly renderer: Renderer, private quality: LightingQuality = DEFAULT_LIGHTING_QUALITY, options: LightingEngineOptions = {}) {
+    this.sightLayers = new SceneSightLayers(renderer);
     this.paced = options.paced ?? false;
     this.backBuffer = options.backBuffer === false ? null : new BackBufferHold(renderer);
     this.levelIndex = options.levelIndex ?? 0;
@@ -155,9 +156,12 @@ export class LightingEngine {
     }
     const world = this.world!;
     const composite = this.composite!;
-    this.sightLayers.update(scene);
+    const heightData = world.picture === 'traced' ? world.height : undefined;
+    const is3D = scene.lighting3D ?? true;
+    heightData?.update(is3D ? scene.walls : [], is3D ? scene.terrain : undefined, is3D ? scene.grid : undefined, scene.bounds);
+    this.sightLayers.update(scene, heightData);
     const frame = this.sightLayers.select(this.viewHeld ? 'gm' : this.mode)!;
-    world.update(scene.walls, scene.lights, scene.albedo, frame.pierce);
+    world.update(scene.walls, scene.lights, scene.albedo, frame.pierce, is3D ? scene.terrain : undefined, is3D ? scene.grid : undefined, is3D);
     if (world.binding() !== this.bound) {
       this.bound = world.binding();
       composite.setWorld(world);
@@ -224,6 +228,7 @@ export class LightingEngine {
   }
 
   setMode(mode: SightFrameMode): void {
+    if (this.mode === mode) return;
     this.mode = mode;
     if (!this.viewHeld) this.attempt(() => this.applySightMode(mode));
   }
@@ -233,7 +238,7 @@ export class LightingEngine {
     const { scene, world, composite } = this;
     const frame = this.sightLayers.select(mode);
     if (!scene || !world || !composite || !frame) return;
-    world.update(scene.walls, scene.lights, scene.albedo, frame.pierce);
+    world.update(scene.walls, scene.lights, scene.albedo, frame.pierce, scene.terrain, scene.grid);
     composite.setMaps(world.darknessMap(), world.zoneMap());
     composite.setAllSeen(frame.sight.all);
     composite.setDarkLooks(darkLooks(frame.sight, !!frame.spots?.length, scene));

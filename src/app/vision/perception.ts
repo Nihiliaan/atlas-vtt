@@ -15,6 +15,7 @@ import { tokenEffects, type SightRules } from './sightRules';
 import { computeVisibility, type Polygon } from './visibility';
 import { insidePolygon } from './polygonIndex';
 import { coneContains } from './visionCone';
+import { losClear3D } from './wallHeight';
 
 /**
  * How the vision tokens perceive something: `seen` by a precise sense, `sensed` only by
@@ -30,6 +31,10 @@ export interface PerceivedTarget {
   airborne?: boolean;
   /** No sense perceives it. */
   undetected?: boolean;
+  /** Target base elevation in game units for 3D LOS against finite-height walls. */
+  z?: number;
+  /** Target top elevation (base + stature) in game units for 3D LOS. */
+  topZ?: number;
 }
 
 /** The target a token with these condition effects is. */
@@ -52,9 +57,23 @@ function withinRadius(region: SightRegion, point: Point): boolean {
   return Math.hypot(point.x - region.origin.x, point.y - region.origin.y) <= region.radius + (region.polygon ? RADIUS_SLACK : 0);
 }
 
-/** For a point within the region's radius: whether walls and the cone leave it in reach. */
-function withinArea(region: SightRegion, point: Point): boolean {
-  if (region.polygon) return insidePolygon(point, region.polygon);
+/** For a point within the region's radius: whether walls, finite-height 3D walls, and the cone leave it in reach. */
+function withinArea(region: SightRegion, point: Point, finiteWalls?: readonly WallSegment[], target?: PerceivedTarget): boolean {
+  if (region.polygon) {
+    if (!insidePolygon(point, region.polygon)) return false;
+    if (finiteWalls?.length && region.sense.lineOfSight) {
+      const origin = { x: region.origin.x, y: region.origin.y, z: region.elevation ?? 5 };
+      const z0 = target?.z ?? 0;
+      const z1 = target?.topZ ?? z0;
+      if (z1 > z0) {
+        return losClear3D(origin, { x: point.x, y: point.y, z: z1 }, finiteWalls, 'sight')
+          || losClear3D(origin, { x: point.x, y: point.y, z: (z0 + z1) * 0.5 }, finiteWalls, 'sight')
+          || losClear3D(origin, { x: point.x, y: point.y, z: z0 }, finiteWalls, 'sight');
+      }
+      return losClear3D(origin, { x: point.x, y: point.y, z: z0 }, finiteWalls, 'sight');
+    }
+    return true;
+  }
   return !region.cone || coneContains(region.cone, region.origin, point);
 }
 
@@ -84,7 +103,7 @@ export function perceivingRegion(point: Point, sight: Sight, level: LevelAt, tar
     if (target.airborne && sense.ignores === 'airborne') continue;
     if (!withinRadius(region, point)) continue;
     found ??= typeof level === 'function' ? level() : level;
-    if (perceivedLevel(sense, found) === null || !withinArea(region, point)) continue;
+    if (perceivedLevel(sense, found) === null || !withinArea(region, point, sight.finiteWalls, target)) continue;
     if (sense.precise) return region;
     sensing ??= region;
   }
@@ -112,6 +131,8 @@ export interface PerceptionOptions {
   held?: HeldTokens;
   /** Which tokens the picture always shows; unset, the players'. */
   policy?: SightPolicy;
+  /** Ground elevation (game units) at a world point, used for 3D finite-wall lighting checks. */
+  groundAt?: (point: Point) => number;
 }
 
 /** What perception reads on a map played by `rules`: their conditions, the held tokens and `policy` (unset, the players') as the rules have it (`sightPolicyFor`). */
@@ -152,22 +173,28 @@ export function seenSpots(
   tokens: Record<string, TokenEntity>,
   cellSize: number,
   walls: readonly WallSegment[],
-  { conditions = [], held = {}, policy = PLAYER_SIGHT_POLICY }: PerceptionOptions = {},
+  { conditions = [], held = {}, policy = PLAYER_SIGHT_POLICY, groundAt }: PerceptionOptions = {},
 ): SeenSpot[] {
   if (sight.all) return [];
-  const withMap: Sight = { all: false, regions: sight.regions.filter(({ sense }) => showsMap(sense)) };
+  const withMap: Sight = {
+    all: false,
+    regions: sight.regions.filter(({ sense }) => showsMap(sense)),
+    ...(sight.finiteWalls?.length && { finiteWalls: sight.finiteWalls }),
+  };
   const seesCreatures = sight.regions.some(({ sense }) => sense.precise && !showsMap(sense));
   const spots: SeenSpot[] = [];
   for (const token of Object.values(tokens)) {
     const party = policy.alwaysSeen(token);
     if (token.isHidden || (!party && !seesCreatures)) continue;
     const at = { x: token.x, y: token.y };
-    const level = lightLevelAt(at, ambient, lights);
+    const z = groundAt?.(at) ?? token.elevation ?? 0;
+    const height = sight.finiteWalls?.length ? { finiteWalls: sight.finiteWalls, targetZ: z } : undefined;
+    const level = lightLevelAt(at, ambient, lights, height);
     if (party) {
       if (movedWhileHeld(token, held) && !withinReach(at, sight)) continue;
-      if (perceive(at, withMap, level) === 'seen') continue;
+      if (perceive(at, withMap, level, { z }) === 'seen') continue;
     } else {
-      const target = targetOf(tokenEffects(token, conditions));
+      const target = { ...targetOf(tokenEffects(token, conditions)), z };
       if (perceive(at, sight, level, target) !== 'seen' || perceive(at, withMap, level, target) === 'seen') continue;
     }
     const radius = computeTokenPixelSize(cellSize, token.size || 1) / 2;

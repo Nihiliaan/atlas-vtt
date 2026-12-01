@@ -58,6 +58,8 @@ export function GroupBreak(): React.ReactElement {
 interface ToolOptionsBarsProps {
   /** While the tool is chosen and its bars may show. */
   shown: boolean
+  /** Optional extra class name for stacking multiple toolbars. */
+  className?: string
   /** The bars (`.atlas-tool-bar`), the modes first. */
   children: React.ReactNode
 }
@@ -67,15 +69,16 @@ interface ToolOptionsBarsProps {
  * toolbar's corners and smaller buttons: they rise into place when the tool is chosen and start
  * at the toolbar's left edge, the modes first, so no bar moves when a choice changes.
  */
-export function ToolOptionsBars({ shown, children }: ToolOptionsBarsProps): React.ReactElement {
+export function ToolOptionsBars({ shown, className, children }: ToolOptionsBarsProps): React.ReactElement {
   const reduced = useReducedMotion()
   const rise = reduced ? 0 : 8
+  const classes = className ? `atlas-tool-bars ${className}` : "atlas-tool-bars"
   return (
     <AnimatePresence>
       {shown && (
         <motion.div
           key="tool-bars"
-          className="atlas-tool-bars"
+          className={classes}
           initial={{ opacity: 0, y: rise }}
           animate={{ opacity: 1, y: 0, transition: { duration: PANEL_ENTER_MS / 1000, ease: easeOut } }}
           exit={{ opacity: 0, y: rise / 2, transition: { duration: MOTION_FAST_MS / 1000, ease: easeOut } }}

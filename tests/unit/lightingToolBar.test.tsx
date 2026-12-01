@@ -126,11 +126,10 @@ describe('LightingToolBar', () => {
     expect(store.getState().lightingTool.mode).toBe('rooms');
     expect(names(toolsBar('Draw rooms'))).toEqual(['Carve', 'Fill in', 'Door', 'Rectangle', 'Points', 'Lasso', 'Brush', 'More']);
     fireEvent.click(button('Draw walls'));
-    expect(names(await toolsOf('Draw walls'))).toEqual(['Point to point', 'Freehand', 'Shape walls']);
+    expect(names(await toolsOf('Draw walls'))).toEqual(['Line', 'Pen', 'Rectangle', 'Ellipse']);
     expect(names(modesBar())).toEqual(MODES_BAR);
-    // Shapes are a way of drawing walls: chosen, they bring the shapes beside the ways.
-    fireEvent.click(button('Shape walls'));
-    expect(names(toolsBar('Draw walls'))).toEqual(['Point to point', 'Freehand', 'Shape walls', 'Rectangle', 'Points', 'Lasso', 'Brush']);
+    fireEvent.click(button('Rectangle'));
+    expect(store.getState().lightingTool.drawMode).toBe('rectangle');
     expect(names(modesBar())).toEqual(MODES_BAR);
     fireEvent.click(button('Explored memory'));
     expect(names(await toolsOf('Explored memory'))).toEqual(['Reveal', 'Forget', 'Brush', 'Lasso', 'Rectangle']);
@@ -142,11 +141,11 @@ describe('LightingToolBar', () => {
     fireEvent.click(button('Draw walls'));
     await toolsOf('Draw walls');
     expect(pressed('Draw walls')).toBe(true);
-    expect(pressed('Point to point')).toBe(true);
-    fireEvent.click(button('Freehand'));
+    expect(pressed('Line')).toBe(true);
+    fireEvent.click(button('Pen'));
     expect(store.getState().lightingTool.drawMode).toBe('freeform');
-    expect(pressed('Freehand')).toBe(true);
-    expect(button('Freehand').classList.contains('atlas-tool-bar__choice')).toBe(true);
+    expect(pressed('Pen')).toBe(true);
+    expect(button('Pen').classList.contains('atlas-tool-bar__choice')).toBe(true);
     expect(button('Draw walls').classList.contains('atlas-tool-bar__choice')).toBe(false);
   });
 

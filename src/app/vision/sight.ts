@@ -13,6 +13,8 @@ import { resolveSenses, tokenSenses } from './tokenSenses';
 import { computeVisibility, type MapBounds, type Polygon } from './visibility';
 import { sameCone, tokenFacing, visionCone, type VisionCone } from './visionCone';
 import { computeTokenPixelSize } from '../pixi/token-renderer/tokenSizing';
+import { tokenEyeElevation, type EyeHeightFormula, type EyeHeightPresetId } from './eyeElevation';
+import { splitBlocking } from '../lighting/segments';
 
 export { areaLightReach, kindOf, lightReach, litPolygons, reachOf, type LightReach, type LightReachKind } from './lightReach';
 
@@ -39,6 +41,8 @@ export interface SenseSource {
 export interface SightSource {
   tokenId: string;
   origin: Point;
+  /** Absolute eye elevation in game units; unset defaults to standing height. */
+  elevation?: number;
   /** How far its sight reaches; senses of the eyes reach no farther. */
   range: number;
   /**
@@ -48,6 +52,8 @@ export interface SightSource {
   cone?: VisionCone;
   /** What it perceives beyond its sight; of a blinded token, only the senses that work while blinded. */
   senses: SenseSource[];
+  /** Multiplier for light radii perceived by this token (e.g. 2 = 200%); unset is 1. */
+  lightMultiplier?: number;
   /** The token is blinded: it has no sight, only its senses. One whose `range` is 0 has no sight either, and keeps what it senses without the eyes. */
   blinded?: true;
   /** Its eyes see invisible things: its sight and every sense of the eyes. */
@@ -60,6 +66,8 @@ export interface SightRegion {
   /** How it perceives there: `NORMAL_SIGHT` for the token's sight. */
   sense: SenseDefinition;
   origin: Point;
+  /** Absolute eye elevation of the viewing token in game units. */
+  elevation?: number;
   /** How far the sense reaches. */
   radius: number;
   /**
@@ -73,6 +81,8 @@ export interface SightRegion {
   cone?: VisionCone;
   /** The sense perceives invisible tokens, by itself or because the token's eyes do. */
   seesInvisible: boolean;
+  /** Multiplier for light radii perceived by this region's viewer; unset is 1. */
+  lightMultiplier?: number;
 }
 
 /**
@@ -82,6 +92,8 @@ export interface SightRegion {
 export interface Sight {
   all: boolean;
   regions: SightRegion[];
+  /** Finite-height walls in the scene for 3D LOS perception checks. */
+  finiteWalls?: readonly WallSegment[];
 }
 
 /** No source contributes a visible region. */
@@ -99,12 +111,20 @@ export const SEES_ALL: Sight = { all: true, regions: [] };
  * is a source that perceives nothing: it must not see, or record as explored, what its statblock
  * may be about to rule out, and the scene still has a vision token, so nothing is shown for want of one.
  */
+export interface SightEyeOptions {
+  readonly unitDistance?: number | undefined;
+  readonly scenePreset?: EyeHeightPresetId | undefined;
+  readonly formula?: EyeHeightFormula | undefined;
+  readonly groundAt?: ((p: Point) => number) | undefined;
+}
+
 export function sightSources(
   tokens: Record<string, TokenEntity>,
   scale: UnitScale,
   bounds: MapBounds,
   rules: SightRules = GENERIC_SIGHT_RULES,
   policy: SightPolicy = PLAYER_SIGHT_POLICY,
+  eyeOptions: SightEyeOptions = {},
 ): SightSource[] {
   const unlimited = Math.hypot(bounds.width, bounds.height);
   const sources: SightSource[] = [];
@@ -112,9 +132,15 @@ export function sightSources(
   for (const token of Object.values(tokens)) {
     if (!visionOn(token) || !givesSight(token)) continue;
     const origin = { x: token.x, y: token.y };
+    const elevation = tokenEyeElevation(token, {
+      unitDistance: eyeOptions.unitDistance,
+      groundElevation: eyeOptions.groundAt?.(origin),
+      scenePreset: eyeOptions.scenePreset,
+      formula: eyeOptions.formula,
+    });
     const how = rules.visionOf?.(token) ?? { senses: tokenSenses(token.vision, rules.definitions), ...(token.vision.range !== undefined && { sightRange: token.vision.range }) };
     if (how.pending) {
-      sources.push({ tokenId: token.id, origin, range: 0, senses: [] });
+      sources.push({ tokenId: token.id, origin, elevation, range: 0, senses: [] });
       continue;
     }
     const range = how.sightRange;
@@ -124,12 +150,16 @@ export function sightSources(
     const senses = resolved
       .filter(({ definition }) => !definition.grants && (!blinded || definition.worksWhileBlinded))
       .map(({ definition, range: reach }) => ({ definition, range: reach === undefined ? unlimited : gameUnitsToWorld(reach, scale) }));
+    const mult = token.vision?.lightMultiplier;
+    const validMult = typeof mult === 'number' && Number.isFinite(mult) && mult > 0 && mult !== 1 ? mult : undefined;
     sources.push({
       tokenId: token.id,
       origin,
+      elevation,
       range: range === undefined ? unlimited : gameUnitsToWorld(range, scale),
       ...(cone && { cone }),
       senses,
+      ...(validMult !== undefined && { lightMultiplier: validMult }),
       ...(blinded && { blinded }),
       ...(!blinded && resolved.some(({ definition }) => definition.grants === 'see-invisible') && { seesInvisible: true as const }),
     });
@@ -210,7 +240,8 @@ export class SightCache {
 const KEPT_SIGHT_WALLS = 3;
 
 function sameSource(a: SightSource, b: SightSource): boolean {
-  return a.origin.x === b.origin.x && a.origin.y === b.origin.y && a.range === b.range
+  return a.origin.x === b.origin.x && a.origin.y === b.origin.y && a.elevation === b.elevation && a.range === b.range
+    && a.lightMultiplier === b.lightMultiplier
     && a.cone?.facing === b.cone?.facing && a.cone?.angle === b.cone?.angle && a.cone?.apex === b.cone?.apex
     && a.blinded === b.blinded && a.seesInvisible === b.seesInvisible
     && a.senses.length === b.senses.length
@@ -239,11 +270,13 @@ function regionsOf(source: SightSource, walls: readonly WallSegment[], polygons 
       tokenId,
       sense,
       origin,
+      ...(sense.lineOfSight && source.elevation !== undefined && { elevation: source.elevation }),
       radius,
       polygon: sense.lineOfSight ? polygonOf(radius, eyes) : null,
       apex: eyes ? cone?.apex ?? 0 : 0,
       ...(eyes && !sense.lineOfSight && cone && { cone }),
       seesInvisible: sense.seesInvisible || (eyes && !!source.seesInvisible),
+      ...(source.lightMultiplier !== undefined && { lightMultiplier: source.lightMultiplier }),
     };
   };
   // A sense that reaches nowhere has no region: the sight of a token without normal sight, and its senses of the eyes.
@@ -277,6 +310,8 @@ export function sightPolygons(source: SightSource, walls: readonly WallSegment[]
 export interface SightScene {
   /** A token on any of the scene's levels has vision on (`sceneHasVision`); without one, sight is all. */
   sceneHasVision: boolean;
+  /** Whether finite-height 3D walls are attached to sight; unset defaults to true. */
+  includeFiniteWalls?: boolean;
 }
 
 /**
@@ -290,7 +325,7 @@ export function sceneSight(
   cache: SightCache | undefined,
   scene: SightScene,
 ): Sight {
-  return tokenVisionOn(lighting) ? computeSight(sources, walls, cache, scene.sceneHasVision) : SEES_ALL;
+  return tokenVisionOn(lighting) ? computeSight(sources, walls, cache, scene.sceneHasVision, scene.includeFiniteWalls) : SEES_ALL;
 }
 
 /**
@@ -302,9 +337,15 @@ export function computeSight(
   walls: readonly WallSegment[],
   cache: SightCache = new SightCache(),
   sceneHasVision = sources.length > 0,
+  includeFiniteWalls = true,
 ): Sight {
   if (sources.length === 0) return sceneHasVision ? NO_SIGHT : SEES_ALL;
-  return { all: false, regions: sources.flatMap((source) => cache.get(source, walls)) };
+  const finiteWalls = includeFiniteWalls ? splitBlocking(walls, 'sight').finite : [];
+  return {
+    all: false,
+    regions: sources.flatMap((source) => cache.get(source, walls)),
+    ...(finiteWalls.length > 0 && { finiteWalls }),
+  };
 }
 
 /**

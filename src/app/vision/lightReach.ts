@@ -8,6 +8,8 @@ import type { VisionCone } from './visionCone';
 /** The area a light illuminates, for deciding on the CPU how well a point is lit. World pixels. */
 export interface LightReach {
   origin: Point;
+  /** Absolute elevation of the light source in game units; unset is 0. */
+  elevation?: number;
   /** Radius of bright light; 0 for a light that is dim throughout. */
   bright: number;
   /** Radius where the light ends. */
@@ -34,7 +36,7 @@ export interface LightReach {
 }
 
 /** What a reach is besides its radii. */
-export type LightReachKind = Pick<LightReach, 'darkness' | 'priority' | 'cone'>;
+export type LightReachKind = Pick<LightReach, 'darkness' | 'priority' | 'cone' | 'elevation'>;
 
 /**
  * Where a light at `origin` reaches: its `dim` radius clipped by the `walls` that block light and, for a light that
@@ -64,6 +66,11 @@ export function litPolygons(reach: LightReach): Polygon[] {
 }
 
 /** The fields of `kind` that say something: a light without them is stored as it always was. */
-export function kindOf({ darkness, priority, cone }: LightReachKind): LightReachKind {
-  return { ...(darkness && { darkness }), ...(priority !== undefined && priority !== 0 && { priority }), ...(cone && { cone }) };
+export function kindOf({ darkness, priority, cone, elevation }: LightReachKind): LightReachKind {
+  return {
+    ...(darkness && { darkness }),
+    ...(priority !== undefined && priority !== 0 && { priority }),
+    ...(cone && { cone }),
+    ...(elevation !== undefined && elevation !== 0 && { elevation }),
+  };
 }

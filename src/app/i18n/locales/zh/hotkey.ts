@@ -11,6 +11,7 @@ export const hotkey: Translation = {
   'hotkey.fitToken': '缩放到选中的指示物',
   'hotkey.move': '移动 / 选择工具',
   'hotkey.fog': '迷雾工具',
+  'hotkey.terrain': '地形工具',
   'hotkey.draw': '绘图工具',
   'hotkey.erase': '橡皮擦',
   'hotkey.text': '文字工具',

@@ -21,6 +21,9 @@ import { ReflectionTiles } from './ReflectionTiles';
 import { TileCache, type TilePacer } from './TileCache';
 import { NO_ZONES, SceneMaps, byPriority, sameLights } from './SceneMaps';
 import type { EngineLight, EngineZone } from './types';
+import type { GridGeometry } from '../../../grid/gridDistance';
+import type { TerrainIndex } from '../../../terrain/terrainGrid';
+import { HeightData } from './HeightData';
 import { WallFields } from './WallFields';
 import type { ZoneLook, ZoneMap } from './ZoneMap';
 
@@ -40,6 +43,8 @@ export class LightingWorld {
   readonly tileRays: number;
   /** The walls as light and sight each read them (`WallFields`). */
   readonly fields: WallFields;
+  /** GPU textures for terrain elevation and finite-height walls. */
+  readonly height = new HeightData();
   readonly lightMap: LightMap;
   /** The bounce, where the quality lets light bounce on this map. */
   readonly cascades: RadianceCascades | null;
@@ -62,6 +67,8 @@ export class LightingWorld {
   private lastBounce = -Infinity;
   /** When the light map last took its flicker; -Infinity while it holds the steady lights. */
   private lastFlicker = -Infinity;
+  /** True when the cached static-only light map needs to be rebuilt. */
+  private staticLightDirty = true;
   /** The animated lights and how often the light map is redrawn for them, worked out once per list of lights. */
   private flickering: { lights: readonly EngineLight[]; animated: readonly EngineLight[]; slots: number } | null = null;
 
@@ -73,7 +80,7 @@ export class LightingWorld {
     this.fields = new WallFields(renderer, bounds, this.texel);
     this.lightMap = new LightMap(renderer, bounds, this.texel);
     this.cascades = bouncesOn(quality, bounds) ? new RadianceCascades(renderer, bounds, this.fields.tiles, bounceScale(this.texel, cell)) : null;
-    this.tiles = new TileCache(renderer, this.fields.tiles, bounds, { rays: quality.tileRays });
+    this.tiles = new TileCache(renderer, this.fields.tiles, bounds, { rays: quality.tileRays }, this.height);
     this.reflections = new ReflectionTiles(renderer, bounds, this.texel);
     this.maps = new SceneMaps(renderer, bounds, this.texel, { shader: ENGINE_SHADERS.zone });
     const gl = paced ? glOf(renderer) : null;
@@ -113,7 +120,16 @@ export class LightingWorld {
    * list while nothing changed; it is drawn into the darkness map, so it costs nothing on a map
    * without a darkness source.
    */
-  update(walls: readonly WallSegment[], lights: readonly EngineLight[], albedo: Texture | null, pierce: readonly PierceShape[] = this.maps.pierced): void {
+  update(
+    walls: readonly WallSegment[],
+    lights: readonly EngineLight[],
+    albedo: Texture | null,
+    pierce: readonly PierceShape[] = this.maps.pierced,
+    terrain?: TerrainIndex,
+    grid?: GridGeometry,
+    lighting3D = true,
+  ): void {
+    const heightChanged = lighting3D ? this.height.update(walls, terrain, grid, this.bounds) : this.height.update([], undefined, undefined, this.bounds);
     const pierceChanged = this.maps.setPierce(pierce);
     let changed: Rect[] | 'all' = [];
     let moved = false;
@@ -127,6 +143,11 @@ export class LightingWorld {
         moved = true;
       }
     }
+    if (heightChanged && changed !== 'all' && changed.length === 0) {
+      changed = 'all';
+      this.bounceDirty = true;
+      this.bounceAll = true;
+    }
     // A darkness has no tile: its area is the rule's polygon, which changes with any wall.
     const shining = lights.filter((light) => !light.darkness);
     const tilesChanged = this.tiles.sync(shining, walls, changed, this.pacer);
@@ -135,10 +156,13 @@ export class LightingWorld {
     const lightsChanged = !sameLights(this.lights, lights);
     const areasChanged = changed !== 'all' && changed.length === 0 ? false : lights.some((light) => light.darkness);
     if (lightsChanged) this.forgetRemoved(lights);
+    const staticChanged = tilesChanged || reflectionsChanged || moved || (lightsChanged && staticLightsDiffer(this.lights, lights));
+    if (staticChanged) this.staticLightDirty = true;
     this.lights = lights;
     this.maps.setScene(walls, lights, moved);
     if (tilesChanged || reflectionsChanged || lightsChanged || areasChanged) {
-      this.drawSteady();
+      // Keep animated lights on their continuous flicker sample during drags so they don't strobe between steady 1.0 and flicker.
+      this.redrawActiveLightMap();
       this.bounceDirty = true;
     } else if (pierceChanged && this.darknessMap()) {
       this.maps.drawDarkness();
@@ -176,9 +200,14 @@ export class LightingWorld {
         drew = true;
       }
       if (!cascades.building && this.bounceDirty && !this.tiles.busy() && (moving || now - this.lastBounce >= BOUNCE.throttleMs)) {
-        // Bounce uses steady intensity, so flicker never rebuilds it.
+        // Bounce uses steady intensity, so flicker never rebuilds it; restore the active flicker sample immediately so lightMap doesn't strobe.
+        const prevFlicker = this.lastFlicker;
         const drawn = this.drawSteady();
         cascades.begin(this.lightMap, this.albedo, this.bounceAll ? null : changedArea(this.bounceDrawn, drawn));
+        if (prevFlicker !== -Infinity && this.animated()) {
+          this.lastFlicker = prevFlicker;
+          this.redrawActiveLightMap();
+        }
         this.bounceDrawn = drawn;
         this.bounceAll = false;
         this.bounceDirty = false;
@@ -246,12 +275,13 @@ export class LightingWorld {
     this.lightMap.destroy();
     this.maps.destroy();
     this.fields.destroy();
+    this.height.destroy();
   }
 
-  /** Builds tiles as `pacer` lets through (by default all of them); a finished one is drawn steady and the bounce is built anew. True when one finished. */
+  /** Builds tiles as `pacer` lets through (by default all of them); a finished one is drawn and the bounce is built anew. True when one finished. */
   private buildTiles(pacer?: TilePacer): boolean {
     if (!this.tiles.pump(pacer)) return false;
-    this.drawSteady();
+    this.redrawActiveLightMap();
     this.bounceDirty = true;
     return true;
   }
@@ -292,31 +322,77 @@ export class LightingWorld {
     }
   }
 
+  private redrawActiveLightMap(): void {
+    if (this.lastFlicker !== -Infinity && this.animated()) {
+      const at = this.lastFlicker;
+      this.drawLightMap((light) => this.flicker.sample(light.key, light.animation, at));
+      this.maps.drawDarkness();
+    } else {
+      this.drawSteady();
+    }
+  }
+
   private drawSteady(): SteadyDrawing {
+    this.staticLightDirty = true;
     const drawn = this.drawLightMap(() => STEADY);
     this.lastFlicker = -Infinity;
     this.maps.drawDarkness();
     return drawn;
   }
 
-  /** Draws the light map, each light as `sample` has it; what was drawn, by light, in order. */
+  /** Draws the light map, splitting static and dynamic lights when no darkness source is active. */
   private drawLightMap(sample: (light: EngineLight) => FlickerSample): Map<string, DrawnLight | DrawnDarkness> {
     const tiles = this.tiles.tiles();
     const drawn = new Map<string, DrawnLight | DrawnDarkness>();
+    const staticDrawn: DrawnLight[] = [];
+    const dynamicDrawn: DrawnLight[] = [];
+    let hasDarkness = false;
     for (const light of byPriority(this.lights)) {
       if (light.darkness) {
+        hasDarkness = true;
         drawn.set(light.key, this.maps.darknessOf(light));
         continue;
       }
       const tile = tiles.get(light.key);
       if (!tile) continue;
+      const isDynamic = light.animation !== 'none' || !!light.moving;
       const { intensity, radiusScale } = sample(light);
-      // Flicker breathes the bright radius only: where a light ends is where the rules end it.
-      drawn.set(light.key, { tile, bright: light.bright * radiusScale, dim: light.dim, color: light.color, intensity: light.intensity * intensity, cone: light.cone, edge: light.edge, reflection: this.reflections.get(light.key) });
+      const entry: DrawnLight = {
+        tile,
+        bright: light.bright * radiusScale,
+        dim: light.dim,
+        color: light.color,
+        intensity: light.intensity * intensity,
+        cone: light.cone,
+        edge: light.edge,
+        reflection: this.reflections.get(light.key),
+      };
+      drawn.set(light.key, entry);
+      if (isDynamic) dynamicDrawn.push(entry);
+      else staticDrawn.push(entry);
     }
-    this.lightMap.draw([...drawn.values()]);
+    if (!hasDarkness && staticDrawn.length > 0 && dynamicDrawn.length > 0) {
+      if (this.staticLightDirty) {
+        this.lightMap.drawStatic(staticDrawn);
+        this.staticLightDirty = false;
+      }
+      this.lightMap.drawWithStatic(dynamicDrawn);
+    } else {
+      this.lightMap.draw([...drawn.values()]);
+    }
     return drawn;
   }
+}
+
+function isStaticLight(light: EngineLight): boolean {
+  return !light.darkness && light.animation === 'none' && !light.moving;
+}
+
+function staticLightsDiffer(a: readonly EngineLight[], b: readonly EngineLight[]): boolean {
+  const sa = a.filter(isStaticLight);
+  const sb = b.filter(isStaticLight);
+  if (sa.length !== sb.length) return true;
+  return sa.some((l, i) => l !== sb[i]);
 }
 
 /** Whether anything `light` lights may lie within `view` (world px). */

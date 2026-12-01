@@ -123,9 +123,9 @@ export class RoomEditor {
     return this.overlay.view;
   }
 
-  /** The lighting tool is in its rooms mode, or drawing walls as shapes: its presses are no one else's. */
+  /** The lighting tool is in its rooms mode: its presses are no one else's. */
   get active(): boolean {
-    return this.subMode === 'rooms' || (this.subMode === 'draw' && this.drawMode === 'shape');
+    return this.subMode === 'rooms';
   }
 
   /** A shape, a polygon's corners or a door is under way: the presses until it ends are the mode's own. */

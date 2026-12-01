@@ -14,7 +14,9 @@ import { levelSurfacesFromFile } from '../levels/levelSurfaces';
 import { mapFeaturesFromFile } from '../mapFeatures/mapFeatures';
 import { liquidsFromFile } from '../liquids/liquids';
 import { measuresFromFile } from '../measure/keptMeasures';
+import { contoursFromFile, terrainFromFile, terrainStairsFromFile } from '../terrain/terrainGrid';
 import type { KeptMeasure } from '../measure/measureTypes';
+import type { TerrainCell, TerrainContour, TerrainStair } from '../types/terrainTypes';
 import { roomsIntoWalls, wallsOfSavedRooms } from '../lighting/legacyRooms';
 import type { MapFeature } from '../types/mapFeatureTypes';
 import type { LiquidSurface } from '../types/liquidTypes';
@@ -82,6 +84,12 @@ export interface MapFile {
     liquids?: Record<string, LiquidSurface>;
     /** Measurements that stay on the map; absent until a map has some. */
     measures?: Record<string, KeptMeasure>;
+    /** Grid terrain cells; absent until a map has some. */
+    terrain?: Record<string, TerrainCell>;
+    /** Persistent terrain contour entities; absent until a map has some. */
+    contours?: Record<string, TerrainContour>;
+    /** Persistent stair/slope entities connecting contours; absent until a map has some. */
+    terrainStairs?: Record<string, TerrainStair>;
   };
   camera: CameraState;
   /** Frames the GM saved for the players' TV; absent in older files and until a scene has one. Read with `readPlayerFrames`. */
@@ -449,6 +457,9 @@ export function migrateMapFile(persisted: unknown): MapFile {
   const features = mapFeaturesFromFile(persisted.objects?.mapFeatures);
   const liquids = liquidsFromFile(persisted.objects?.liquids);
   const measures = measuresFromFile(persisted.objects?.measures);
+  const terrain = terrainFromFile(persisted.objects?.terrain);
+  const contours = contoursFromFile(persisted.objects?.contours);
+  const terrainStairs = terrainStairsFromFile(persisted.objects?.terrainStairs);
   const savedObjects: unknown = persisted.objects;
   const savedRooms: unknown = isRecord(savedObjects) ? savedObjects.rooms : undefined;
   const background = persisted.background ?? null;
@@ -479,6 +490,9 @@ export function migrateMapFile(persisted: unknown): MapFile {
       ...(features && { mapFeatures: features }),
       ...(liquids && { liquids }),
       ...(measures && { measures }),
+      ...(terrain && { terrain }),
+      ...(contours && { contours }),
+      ...(terrainStairs && { terrainStairs }),
     },
     grid: persisted.grid ? migrateGrid(persisted.grid) : initial.grid,
     camera: persisted.camera || initial.camera

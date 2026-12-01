@@ -70,7 +70,7 @@ export function lightingPointerLayers({ lights, editor, modes, doors, wallMenu, 
     },
     pointerMove: (x, y, e) => {
       if (modes.active && !(modes.rooms.active && editor.busy)) modes.pointerMove({ x, y }, e);
-      else editor.pointerMove({ x, y }, e.altKey);
+      else editor.pointerMove({ x, y }, e.altKey, e.shiftKey);
     },
     pointerUp: () => {
       modes.pointerUp();

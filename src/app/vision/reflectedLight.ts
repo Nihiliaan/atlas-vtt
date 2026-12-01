@@ -1,5 +1,5 @@
 import { LIGHT_LEVELS, REFLECTION, lightFade } from '../lighting/lightingConstants';
-import { distToSeg, type Seg } from '../lighting/segments';
+import { distToSeg, splitBlocking, type Seg } from '../lighting/segments';
 import { unionShapes } from '../lighting/polygonClip';
 import { quantizeCoordinate } from '../lighting/quantizedPoint';
 import { Q_SCALE } from '../types/shapeTypes';
@@ -10,6 +10,7 @@ import { inBox, polygonBox } from './polygonBounds';
 import { computeVisibility, pointInPolygon, type Polygon } from './visibility';
 import { insidePolygon } from './polygonIndex';
 import type { VisionCone } from './visionCone';
+import { losClear3D } from './wallHeight';
 
 /**
  * Reflected light (`REFLECTION`), for the rules: the floor a light lights gives some of it back
@@ -45,6 +46,8 @@ export interface ReflectionSampling {
 /** A light's reach as the rule reads it, which is what reflects. */
 export interface ReflectingReach {
   origin: Point;
+  /** Absolute elevation of the light source in game units; unset is 0. */
+  elevation?: number;
   bright: number;
   dim: number;
   polygon: Polygon;
@@ -166,13 +169,21 @@ export function reflectionReach({ bright, dim }: Pick<ReflectingReach, 'bright' 
  * lights, since the floor may lie on both sides) as far as `reflectionReach`. Points nearer a
  * wall than the clearance give nothing past it, as with area lights.
  */
-export function reflectionParts(reach: ReflectingReach, walls: readonly WallSegment[], sampling: ReflectionSampling): ReflectionPart[] {
+export function reflectionParts(
+  reach: ReflectingReach,
+  walls: readonly WallSegment[],
+  sampling: ReflectionSampling,
+  groundAt?: (p: Point) => number,
+): ReflectionPart[] {
   const solid = twoWayWalls(walls);
+  const finite = splitBlocking(walls, 'light').finite;
   const found = samples(reach, sampling.spacing);
   if (found.length === 0) return [];
   const near: Seg[] = nearbySegments(found.map((sample) => sample.point), solid, sampling.clearance);
+  const lightZ = reach.elevation ?? 0;
   const kept = found.filter(({ point, travelled }) => reflectionReach(reach, travelled, sampling) >= sampling.spacing
-    && near.every((seg) => distToSeg(point.x, point.y, seg) >= sampling.clearance));
+    && near.every((seg) => distToSeg(point.x, point.y, seg) >= sampling.clearance)
+    && (finite.length === 0 || !!reach.parts || losClear3D({ x: reach.origin.x, y: reach.origin.y, z: lightZ }, { x: point.x, y: point.y, z: groundAt?.(point) ?? 0 }, finite, 'light')));
   return evenlyChosen(kept, MAX_REFLECTION_SAMPLES).map(({ point, travelled }) => {
     const radius = reflectionReach(reach, travelled, sampling);
     return { origin: point, reach: radius, strength: floorLight(reach, travelled), polygon: computeVisibility(point, radius, solid, undefined, 'light') };

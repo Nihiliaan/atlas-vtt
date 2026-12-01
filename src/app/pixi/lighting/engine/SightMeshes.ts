@@ -8,6 +8,8 @@ import { destroyTree } from '../../utils/destroyTree';
 import { ENGINE_SHADERS } from './engineShaders';
 import { createShader } from './gpu';
 import { SPOT_CHANNELS, sightChannels, type SightChannels } from './senseDrawing';
+import { createPlaceholder } from './gpu';
+import type { HeightData } from './HeightData';
 import { MAX_WEDGES, layoutWedges, wedgeSource, writeWedges } from './wedges';
 
 /** A sight mesh with the GPU objects it owns besides the mesh itself, filled anew for each area it draws. */
@@ -28,6 +30,8 @@ interface Area {
   apex: number;
   /** How far the senses that share it reach, 0 where that is the whole map (`unlimited`). */
   range: number;
+  elevation: number;
+  hasHeightSight: boolean;
   channels: [number, number, number, number];
 }
 
@@ -55,6 +59,8 @@ export class SightMeshes {
   private meshes = new Map<Polygon, SightMesh>();
   /** The footprint radius the wedges of the kept meshes were worked out for. */
   private radius = 0;
+  private heightVersion = -1;
+  private readonly placeholder = createPlaceholder();
   /** The footprints of tokens shown where no sense shows the map: drawn apart, since they follow a dragged token. */
   private spots: SightMesh[] = [];
   /** Meshes whose areas are gone, ready to be filled again. */
@@ -64,25 +70,35 @@ export class SightMeshes {
    * A sense whose range is at least `unlimited` (the map's diagonal: what a sense without a range
    * is given) reaches the whole map, and its picture does not fade.
    */
-  draw(sight: Sight, radius: number, unlimited = Infinity): void {
+  draw(sight: Sight, radius: number, unlimited = Infinity, heightData?: HeightData): void {
     const areas = new Map<Polygon, Area>();
     for (const region of sight.all ? [] : sight.regions) {
       const channels = sightChannels(region);
       if (!channels || !region.polygon || region.polygon.length < 3) continue;
       const area = areas.get(region.polygon);
       if (area) channels.forEach((value, i) => { area.channels[i] = Math.max(area.channels[i]!, value); });
-      else areas.set(region.polygon, { origin: region.origin, apex: region.apex, range: region.radius >= unlimited - 1 ? 0 : region.radius, channels: [...channels] });
+      else areas.set(region.polygon, {
+        origin: region.origin,
+        apex: region.apex,
+        range: region.radius >= unlimited - 1 ? 0 : region.radius,
+        elevation: region.elevation ?? 5,
+        hasHeightSight: region.sense.lineOfSight,
+        channels: [...channels],
+      });
     }
+    const hv = heightData?.version ?? 0;
+    const heightChanged = hv !== this.heightVersion;
     for (const [polygon, kept] of this.meshes) {
-      if (areas.has(polygon) && radius === this.radius) continue;
+      if (areas.has(polygon) && radius === this.radius && !heightChanged) continue;
       this.release(kept);
       this.meshes.delete(polygon);
     }
     this.radius = radius;
-    for (const [polygon, { origin, apex, range, channels }] of areas) {
+    this.heightVersion = hv;
+    for (const [polygon, { origin, apex, range, elevation, hasHeightSight, channels }] of areas) {
       // A kept polygon is drawn as it was: the cache hands out a new one whenever a token or its senses change.
       if (this.meshes.has(polygon)) continue;
-      this.meshes.set(polygon, this.show(polygon, origin, sightWedges(origin, polygon, radius, apex).slice(0, MAX_WEDGES), channels, range));
+      this.meshes.set(polygon, this.show(polygon, origin, sightWedges(origin, polygon, radius, apex).slice(0, MAX_WEDGES), channels, range, elevation, hasHeightSight, heightData));
     }
   }
 
@@ -97,9 +113,18 @@ export class SightMeshes {
   }
 
   /** A mesh of `polygon` around `origin`, a spare one filled or a new one; a `range` above 0 fades its picture towards that radius (`SENSE_FADE`). */
-  private show(polygon: Polygon, origin: Point, wedges: readonly SightWedge[], channels: SightChannels, range = 0): SightMesh {
-    const entry = this.spare.pop() ?? create();
-    fill(entry, polygon, origin, wedges, channels, range);
+  private show(
+    polygon: Polygon,
+    origin: Point,
+    wedges: readonly SightWedge[],
+    channels: SightChannels,
+    range = 0,
+    elevation = 5,
+    hasHeightSight = false,
+    heightData?: HeightData,
+  ): SightMesh {
+    const entry = this.spare.pop() ?? create(this.placeholder);
+    fill(entry, polygon, origin, wedges, channels, range, elevation, hasHeightSight, heightData, this.placeholder);
     this.view.addChild(entry.mesh);
     return entry;
   }
@@ -115,28 +140,50 @@ export class SightMeshes {
     this.meshes.clear();
     this.spots = [];
     this.spare = [];
+    this.placeholder.destroy(true);
     destroyTree(this.view);
   }
 }
 
 /** A mesh with empty buffers and a wedge texture of `WEDGE_COLUMNS` columns, to be filled. */
-function create(): SightMesh {
+function create(placeholder: { source: unknown }): SightMesh {
   const positions = new Buffer({ data: new Float32Array(0), usage: BufferUsage.VERTEX | BufferUsage.COPY_DST, shrinkToFit: false });
   const indices = new Buffer({ data: new Uint32Array(0), usage: BufferUsage.INDEX | BufferUsage.COPY_DST, shrinkToFit: false });
   const geometry = new Geometry({ attributes: { aPosition: { buffer: positions, format: 'float32x2' } }, indexBuffer: indices });
   const uniforms = new UniformGroup({
     uChannel: { value: new Float32Array(4), type: 'vec4<f32>' },
     uFade: { value: new Float32Array(3), type: 'vec3<f32>' },
+    uEyeZ: { value: 5, type: 'f32' },
+    uHasHeightSight: { value: 0, type: 'f32' },
+    uHasTerrain: { value: 0, type: 'f32' },
+    uTerrainRect: { value: new Float32Array([0, 0, 1, 1]), type: 'vec4<f32>' },
+    uFiniteWallCount: { value: 0, type: 'i32' },
   });
   const { source: wedges, data: wedgeData } = wedgeSource(WEDGE_COLUMNS);
-  const shader = createShader(ENGINE_SHADERS.sight, { sightUniforms: uniforms, uWedges: wedges });
+  const shader = createShader(ENGINE_SHADERS.sight, {
+    sightUniforms: uniforms,
+    uWedges: wedges,
+    uTerrainElev: placeholder.source as never,
+    uFiniteWalls: placeholder.source as never,
+  });
   const mesh = new Mesh({ geometry, shader });
   mesh.blendMode = 'max';
   return { mesh, positions, indices, uniforms, wedges, wedgeData, capacity: WEDGE_COLUMNS };
 }
 
 /** Fills `entry` with the fan of `polygon` around `origin`, its wedges and what the shader is told of the area. */
-function fill(entry: SightMesh, polygon: Polygon, origin: Point, wedges: readonly SightWedge[], channels: SightChannels, range: number): void {
+function fill(
+  entry: SightMesh,
+  polygon: Polygon,
+  origin: Point,
+  wedges: readonly SightWedge[],
+  channels: SightChannels,
+  range: number,
+  elevation: number,
+  hasHeightSight: boolean,
+  heightData: HeightData | undefined,
+  placeholder: { source: unknown },
+): void {
   const count = polygon.length;
   const positions = new Float32Array(2 + count * 2);
   positions[0] = origin.x;
@@ -167,6 +214,14 @@ function fill(entry: SightMesh, polygon: Polygon, origin: Point, wedges: readonl
   const { uniforms } = entry.uniforms;
   (uniforms.uChannel as Float32Array).set(channels);
   (uniforms.uFade as Float32Array).set([origin.x, origin.y, range]);
+  uniforms.uEyeZ = elevation;
+  const finite = heightData?.channel('sight');
+  uniforms.uHasHeightSight = hasHeightSight && finite && finite.count > 0 ? 1 : 0;
+  uniforms.uHasTerrain = heightData?.hasTerrain ? 1 : 0;
+  if (heightData) (uniforms.uTerrainRect as Float32Array).set(heightData.terrainBounds());
+  uniforms.uFiniteWallCount = finite?.count ?? 0;
+  entry.mesh.shader!.resources.uTerrainElev = (heightData?.terrainTexture() ?? placeholder).source as never;
+  entry.mesh.shader!.resources.uFiniteWalls = (finite?.texture ?? placeholder).source as never;
   entry.uniforms.update();
 }
 

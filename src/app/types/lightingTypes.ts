@@ -29,6 +29,10 @@ export interface SceneLighting {
   darkSightLook?: DarkSightLook;
   /** Tint of that picture, `#rrggbb`; unset is none. Read with `darkSightTintOf`. */
   darkSightTint?: string;
+  /** Default eye-height posture preset for tokens on this scene; unset is `'standing'`. */
+  eyeHeightPreset?: 'standing' | 'crouching' | 'prone';
+  /** Developer-registered eye-height formula id active on this scene; unset uses the preset. */
+  eyeHeightFormulaId?: string;
 }
 
 /**
@@ -100,6 +104,10 @@ export interface LightSource extends OnLevels {
   emission: LightEmission;
   /** Switched off by the GM. */
   hidden?: boolean;
+  /** Absolute elevation in game units (1ft precision); unset is 0. */
+  elevation?: number | undefined;
+  /** Whether this light rests on the terrain surface and follows ground elevation changes. */
+  onGround?: boolean | undefined;
   /** Where a light with an `angle` shines, in degrees like a token's rotation: 0 faces up on the map, 90 right. Unset is 0. */
   rotation?: number;
   /**
@@ -166,6 +174,8 @@ export interface TokenVision {
    * empty, it replaces `darkvision` and `tremorsense`. Read with `tokenSenses`, write with `withSenses`.
    */
   senses?: TokenSense[];
+  /** Multiplier for light radii (bright & dim) perceived by this token (e.g. 2 = 200% for Low-Light Vision); unset is 1. */
+  lightMultiplier?: number;
 }
 
 /** What a collection or game system gives new tokens; vision itself always starts off. */

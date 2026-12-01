@@ -5,7 +5,16 @@ import type { AmbientLight, LightReach } from './sight';
 import { insidePolygon } from './polygonIndex';
 import { areaDistance } from './areaReach';
 import { inBox, reachBox } from './polygonBounds';
+import type { WallSegment } from '../types/wallTypes';
+import { losClear3D } from './wallHeight';
 import { reflectedAt } from './reflectedLight';
+
+/** Optional 3D and light-multiplier context for checking finite-height walls and per-viewer light scaling. */
+export interface LightHeightContext {
+  readonly finiteWalls?: readonly WallSegment[];
+  readonly targetZ?: number;
+  readonly lightMultiplier?: number;
+}
 
 /**
  * The light level the scene's ambient light alone gives every point: dark below the lit
@@ -38,11 +47,14 @@ function ambientLevelAt(point: Point, light: AmbientLight): LightLevel {
  * point of its area in clear view (`areaDistance`). Where a light's reflection reaches
  * (`reflectedAt`) it is dim. A darkness source is no light.
  */
-function levelFromLights(point: Point, lights: readonly LightReach[], above = -Infinity): LightLevel {
+function levelFromLights(point: Point, lights: readonly LightReach[], above = -Infinity, height?: LightHeightContext): LightLevel {
   let level: LightLevel = 'dark';
+  const mult = height?.lightMultiplier && height.lightMultiplier > 0 ? height.lightMultiplier : 1;
   for (const light of lights) {
-    if (light.darkness || (light.priority ?? 0) <= above || !inBox(point, reachBox(light))) continue;
-    const direct = directLevel(point, light);
+    if (light.darkness || (light.priority ?? 0) <= above) continue;
+    const box = reachBox(light);
+    if (mult <= 1 && !inBox(point, box)) continue;
+    const direct = directLevel(point, light, height);
     if (direct === 'bright') return 'bright';
     if (direct === 'dim' || (level === 'dark' && light.reflection?.length && reflectedAt(point, light.reflection))) level = 'dim';
   }
@@ -66,11 +78,21 @@ function reachesRadius(distance: number, radius: number): boolean {
  * would decide a point on it by which side it lies (a token one cell from a light of one cell).
  * An area light's own area is lit whatever its dim radius.
  */
-function directLevel(point: Point, light: LightReach): LightLevel {
-  const distance = light.parts ? areaDistance(point, light, light.dim) : Math.hypot(point.x - light.origin.x, point.y - light.origin.y);
-  const beyond = distance > 0 ? reachesRadius(distance, light.dim) : distance > light.dim;
+function directLevel(point: Point, light: LightReach, height?: LightHeightContext): LightLevel {
+  const mult = height?.lightMultiplier && height.lightMultiplier > 0 ? height.lightMultiplier : 1;
+  const effectiveBright = light.bright * mult;
+  const effectiveDim = light.dim * mult;
+  const distance = light.parts ? areaDistance(point, light, effectiveDim) : Math.hypot(point.x - light.origin.x, point.y - light.origin.y);
+  const beyond = distance > 0 ? reachesRadius(distance, effectiveDim) : distance > effectiveDim;
   if (beyond || (!light.parts && !insidePolygon(point, light.polygon))) return 'dark';
-  return distance <= light.bright ? 'bright' : 'dim';
+  if (height?.finiteWalls?.length) {
+    const lightZ = light.elevation ?? 0;
+    const targetZ = height.targetZ ?? 0;
+    if (!losClear3D({ x: light.origin.x, y: light.origin.y, z: lightZ }, { x: point.x, y: point.y, z: targetZ }, height.finiteWalls, 'light')) {
+      return 'dark';
+    }
+  }
+  return distance <= effectiveBright ? 'bright' : 'dim';
 }
 
 /**
@@ -94,14 +116,14 @@ export function darknessAt(point: Point, lights: readonly Pick<LightReach, 'orig
  * than the darkness': such a light lights the point at its own level, and without one the
  * point is `magical-dark`.
  */
-export function lightLevelAt(point: Point, ambient: AmbientLight, lights: readonly LightReach[]): LightLevel {
+export function lightLevelAt(point: Point, ambient: AmbientLight, lights: readonly LightReach[], height?: LightHeightContext): LightLevel {
   const darkness = darknessAt(point, lights);
   if (darkness > -Infinity) {
-    const outshining = levelFromLights(point, lights, darkness);
+    const outshining = levelFromLights(point, lights, darkness, height);
     return outshining === 'dark' ? 'magical-dark' : outshining;
   }
   const fromAmbient = ambientLevelAt(point, ambient);
   if (fromAmbient === 'bright') return 'bright';
-  const fromLights = levelFromLights(point, lights);
+  const fromLights = levelFromLights(point, lights, -Infinity, height);
   return fromLights === 'dark' ? fromAmbient : fromLights;
 }

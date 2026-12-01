@@ -4,6 +4,7 @@ import type { ToolSwitches } from './toolSwitches';
 import type { DrawToolChoices } from '../annotations/annotationTypes';
 import type { FogToolChoices } from '../fog/fogToolChoices';
 import type { MeasureToolOptions } from '../measure/measureTypes';
+import type { TerrainToolChoices } from '../terrain/terrainToolChoices';
 import type { Point } from './visionTypes';
 
 /** The tokens held at their starting positions. */
@@ -66,6 +67,8 @@ export interface ViewUIState {
   drawTool: DrawToolChoices;
   /** The fog tool's choices: its bars set them, the fog reads them. Whether it adds fog or erases it is the tool chosen. Never saved. */
   fogTool: FogToolChoices;
+  /** The terrain tool's mode and brush choices; never saved. */
+  terrainTool: TerrainToolChoices;
   /** The lighting tool's mode and choices: the bar above the toolbar sets them, the controller hands them to its editors. */
   lightingTool: LightingToolOptions;
   /** The tools' switches that stand for a key held during a press (`toolSwitches.ts`): the tools' menus set them, the tools read them. Never saved. */

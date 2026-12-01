@@ -78,5 +78,8 @@ export function objectsMovedWithMap(objects: SceneObjects, move: MapMove, moves?
     ...(objects.mapFeatures ? { mapFeatures: mapRecord(objects.mapFeatures, (feature) => (Array.isArray(feature.polygon) ? { ...feature, polygon: feature.polygon.map(move) } : feature), moves) } : {}),
     ...(objects.liquids ? { liquids: mapRecord(objects.liquids, (surface) => liquidMovedWithMap(surface, move), moves) } : {}),
     ...(objects.measures ? { measures: mapRecord(objects.measures, (measure) => measureMovedWithMap(measure, move), moves) } : {}),
+    ...(objects.terrain ? { terrain: objects.terrain } : {}),
+    ...(objects.contours ? { contours: objects.contours } : {}),
+    ...(objects.terrainStairs ? { terrainStairs: objects.terrainStairs } : {}),
   }) };
 }

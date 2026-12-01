@@ -331,6 +331,20 @@ void main() {
   float grid = uGrid > 0.5 && !hole ? clamp(1.0 - back.a, 0.0, 1.0) : 0.0;
   vec3 drawn = uGrid > 0.5 || hole ? back.rgb / max(back.a, 1.0 / 255.0) : back.rgb;
   vec3 albedo = toLinear(drawn);
+  vec4 sight = sightHere() * gate;
+  // Senses: what is perceived without light is seen too.
+  float seen = max(uAllSeen * gate, max(sight.r, max(sight.g, sight.b)));
+  if (uMode > 0.5 && seen <= 0.0 && uLevelIndex < 0.5 && !hole && grid <= 0.0) {
+    if (uMemory < 0.5) {
+      finalColor = vec4(toSrgb(max(uUnexplored, 0.0)), 1.0);
+      return;
+    }
+    float memOnly = exploredAt(world);
+    if (memOnly <= 0.0) {
+      finalColor = vec4(toSrgb(max(uUnexplored, 0.0)), 1.0);
+      return;
+    }
+  }
   // rgb: the lights' light; alpha: its luminance had every light its bright level here.
   vec4 lamps = textureLod(uLightMap, world / uLightWorld, 0.0);
 ${traced ? TRACED_BOUNCE_GLSL : '  vec3 bounce = vec3(0.0);'}
@@ -364,9 +378,6 @@ ${traced ? TRACED_FACES_GLSL : ''}
   }
   vec3 ambient = ambientGiven * lightLeft;
   bounce *= lightLeft;
-  vec4 sight = sightHere() * gate;
-  // Senses: what is perceived without light is seen too.
-  float seen = max(uAllSeen * gate, max(sight.r, max(sight.g, sight.b)));
   vec3 direct = lamps.rgb;
   vec3 light = ambient + (direct + bounce * uBounceGain) * uExposure;
   float level = dot(light, LUMA);
@@ -374,7 +385,7 @@ ${traced ? TRACED_FACES_GLSL : ''}
   // dim range showed far below its share of the bright range. A light is tonemapped at its
   // bright level instead and the result scaled back to what it gives; without a light this is 1.
   float lift = 1.0 + max(lamps.a - dot(direct, LUMA), 0.0) * uExposure / max(level, 1e-4);
-  vec3 lit = neutral(albedo * light * lift, dot(ambient, LUMA)) / lift;
+  vec3 lit = neutral(albedo * light * lift + bounce * uBounceGain * 0.05 * uExposure, dot(ambient, LUMA)) / lift;
   // Cool grey where the light is low, by the share of it that is no light's own (ambient and
   // bounce): shifting a light's fade to black drew a pale ring around it.
   float fill = 1.0 - dot(direct, LUMA) * uExposure / max(level, 1e-4);

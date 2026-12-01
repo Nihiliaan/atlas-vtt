@@ -174,6 +174,7 @@ const STATE_BRANCHES = {
   measureTool: VIEW,
   drawTool: VIEW,
   fogTool: VIEW,
+  terrainTool: VIEW,
   lightingTool: VIEW,
   toolSwitches: VIEW,
   heldTokens: VIEW,

@@ -5,7 +5,12 @@
  * and steps it from band to band (`steppedReach`).
  */
 
+import type { GridGeometry } from '../grid/gridDistance';
+import { isHexGridType } from '../grid/hexGeometry';
 import { formatDistance, type MeasurementSettings } from '../grid/measurementFormat';
+import { tokenCenterShift } from '../grid/gridPlacement';
+import { tokenDiameterInCells } from '../pixi/token-renderer/tokenSizing';
+import { terrainElevationAtCell, worldPointToCellCoord, type TerrainIndex } from '../terrain/terrainGrid';
 import type { Point } from '../types/visionTypes';
 import { lengthInCells } from './measureGrid';
 import { steppedReach } from './reachSteps';
@@ -16,6 +21,7 @@ export const MAX_TOKEN_HEIGHT = 100_000;
 /** What a height is read from. */
 export interface HasHeight {
   readonly elevation?: unknown;
+  readonly onGround?: boolean | undefined;
 }
 
 /** What says how a map counts a height: what one cell spans. */
@@ -53,6 +59,53 @@ export function steppedHeight(height: number, steps: number, settings: Pick<Meas
 /** The field a token holds for `height`: none on the floor, so a token that lands is as it was before it rose. */
 export function heightField(height: number): { elevation: number | undefined } {
   return { elevation: height === 0 ? undefined : height };
+}
+
+/** Whether `token` is currently moving on the ground (explicit `onGround`, else legacy `elevation === 0`). */
+export function isTokenOnGround(token: HasHeight | null | undefined): boolean {
+  if (token?.onGround !== undefined) return token.onGround;
+  return tokenHeight(token) === 0;
+}
+
+/** Patch for manually editing a token's height: always clears `onGround` to `false`. */
+export function manualHeightPatch(height: number): { elevation: number | undefined; onGround: false } {
+  return { ...heightField(height), onGround: false };
+}
+
+/** Patch for placing a token onto the ground at `groundElevation`: sets `onGround: true` and `elevation`. */
+export function onGroundPatch(groundElevation: number): { elevation: number | undefined; onGround: true } {
+  return { ...heightField(groundElevation), onGround: true };
+}
+
+/**
+ * Returns the ground elevation (max terrain elevation across all covered cells) under a token
+ * centred at `center` with `tokenSize`.
+ */
+export function groundHeightAtFootprint(
+  grid: GridGeometry,
+  center: Point,
+  tokenSize: number,
+  terrain: TerrainIndex,
+  snapsToGrid = true,
+): number {
+  if (terrain.cells.length === 0 || !(grid.size > 0)) return 0;
+  const shift = snapsToGrid ? tokenCenterShift(grid.type, grid.size, tokenSize) : { x: 0, y: 0 };
+  const anchor = { x: center.x - shift.x, y: center.y - shift.y };
+  const base = worldPointToCellCoord(grid, anchor);
+  const footprint = snapsToGrid ? Math.max(1, Math.round(tokenDiameterInCells(tokenSize))) : 1;
+  if (isHexGridType(grid.type) || footprint === 1) {
+    return terrainElevationAtCell(terrain, base.col, base.row);
+  }
+  const low = -(Math.ceil(footprint / 2) - 1);
+  const high = Math.floor(footprint / 2);
+  let maxElev = -Infinity;
+  for (let dy = low; dy <= high; dy++) {
+    for (let dx = low; dx <= high; dx++) {
+      const elev = terrainElevationAtCell(terrain, base.col + dx, base.row + dy);
+      if (elev > maxElev) maxElev = elev;
+    }
+  }
+  return maxElev === -Infinity ? 0 : maxElev;
 }
 
 /** `gameUnits` as the map writes a distance: "30ft", "9 m", or the range band it reaches. */
